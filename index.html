@@ -1,0 +1,1519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ExpiryPOS — Cloud Sync + USB Scanner + Receipts, VAT &amp; Tenders</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f766e" />
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9; --card: #ffffff; --primary: #0f766e; --primary-dark: #115e59;
+      --text: #1e293b; --muted: #64748b; --border: #e2e8f0;
+      --red: #dc2626; --red-bg: #fef2f2;
+      --amber: #d97706; --amber-bg: #fffbeb;
+      --green: #16a34a; --green-bg: #f0fdf4;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--primary); color: #fff; padding: 12px 16px;
+      display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    .hdr-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .sync-pill {
+      font-size: 0.78rem; padding: 4px 8px; border-radius: 999px;
+      background: rgba(255,255,255,0.18); color: #fff;
+    }
+    .shop-bar { display: flex; align-items: center; gap: 8px; }
+    .shop-bar select {
+      padding: 6px 10px; border-radius: 6px; border: none; font-size: 0.9rem;
+      background: #fff; color: var(--text); font-weight: 600;
+    }
+    .shop-bar button {
+      padding: 6px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.6);
+      background: transparent; color: #fff; font-size: 0.85rem; cursor: pointer;
+    }
+    nav {
+      display: flex; background: var(--card); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 10;
+    }
+    nav button {
+      flex: 1; padding: 13px 8px; border: none; background: transparent;
+      font-size: 0.92rem; font-weight: 600; color: var(--muted); cursor: pointer;
+      border-bottom: 3px solid transparent;
+    }
+    nav button.active { color: var(--primary); border-bottom-color: var(--primary); }
+    main { max-width: 960px; margin: 16px auto; padding: 0 12px 48px; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.05rem; }
+    .scan-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .scan-row input { flex: 1; }
+    .toggle-row {
+      display: flex; align-items: center; gap: 8px; font-size: 0.84rem;
+      color: var(--muted); margin-bottom: 10px; cursor: pointer;
+    }
+    .toggle-row input[type="checkbox"] { width: auto; }
+    .prod-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 10px; }
+    .prod-btn {
+      border: 1px solid var(--border); background: #fff; border-radius: 8px;
+      padding: 11px; text-align: left; cursor: pointer; transition: 0.15s;
+    }
+    .prod-btn:hover { border-color: var(--primary); background: #f0fdfa; }
+    .prod-btn .name { font-weight: 600; font-size: 0.92rem; margin-bottom: 3px; }
+    .prod-btn .meta { font-size: 0.78rem; color: var(--muted); }
+    .prod-btn .price { font-weight: 700; color: var(--primary); margin-top: 6px; }
+    .cart-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem;
+    }
+    .cart-summary {
+      margin: 12px 0; padding-top: 8px; border-top: 1px dashed var(--border);
+      font-size: 0.88rem; color: var(--muted);
+    }
+    .cart-summary .row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .cart-total {
+      display: flex; justify-content: space-between; font-size: 1.2rem;
+      font-weight: 700; margin: 10px 0 12px; color: var(--text);
+    }
+    .tender-box {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; margin-bottom: 12px;
+    }
+    .tender-box .form-row { margin-bottom: 8px; }
+    .tender-box .form-row:last-child { margin-bottom: 0; }
+    .change-line {
+      display: flex; justify-content: space-between; font-size: 0.9rem;
+      font-weight: 600; margin-top: 6px;
+    }
+    .change-ok { color: var(--green); }
+    .change-short { color: var(--red); }
+    .btn {
+      width: 100%; padding: 11px 14px; border: none; border-radius: 8px;
+      background: var(--primary); color: #fff; font-weight: 600; font-size: 0.92rem; cursor: pointer;
+    }
+    .btn:hover { background: var(--primary-dark); }
+    .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+    .btn-sm { width: auto; padding: 7px 11px; font-size: 0.85rem; }
+    .btn-danger { background: var(--red); }
+    .btn-wa { background: #16a34a; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    @media (max-width: 520px) { .form-row { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
+    input, select {
+      width: 100%; padding: 9px 10px; border: 1px solid var(--border);
+      border-radius: 6px; font-size: 0.95rem;
+    }
+    .alert {
+      border-radius: 8px; padding: 12px 14px; margin-bottom: 10px;
+      border-left: 4px solid; font-size: 0.92rem;
+    }
+    .alert.red { background: var(--red-bg); border-color: var(--red); }
+    .alert.amber { background: var(--amber-bg); border-color: var(--amber); }
+    .alert.green { background: var(--green-bg); border-color: var(--green); }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 99px;
+      font-size: 0.75rem; font-weight: 600;
+    }
+    .badge.red { background: #fee2e2; color: var(--red); }
+    .badge.amber { background: #fef3c7; color: var(--amber); }
+    .badge.green { background: #dcfce7; color: var(--green); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75);
+      display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 12px; width: 100%; max-width: 420px; padding: 16px;
+      max-height: 92vh; overflow-y: auto;
+    }
+    .modal h3 { margin: 0 0 10px; font-size: 1rem; }
+    #scanner-box { width: 100%; min-height: 240px; border-radius: 8px; overflow: hidden; margin-bottom: 12px; background: #000; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #1e293b; color: #fff; padding: 10px 18px; border-radius: 8px;
+      font-size: 0.9rem; display: none; z-index: 100; text-align: center;
+    }
+    .receipt-paper {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.84rem;
+      background: #fff;
+      border: 1px dashed #94a3b8;
+      border-radius: 6px;
+      padding: 14px;
+      color: #0f172a;
+      line-height: 1.45;
+      margin-bottom: 12px;
+    }
+    .receipt-paper .center { text-align: center; }
+    .receipt-paper .hr { border-top: 1px dashed #64748b; margin: 8px 0; }
+    .receipt-paper .rrow { display: flex; justify-content: space-between; gap: 8px; }
+    .receipt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .shift-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .shift-stat { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .shift-stat .k { font-size: 0.76rem; color: var(--muted); }
+    .shift-stat .v { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+
+    #printReceiptArea { display: none; }
+    @media print {
+      body > *:not(#printReceiptArea) { display: none !important; }
+      body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+      #printReceiptArea {
+        display: block !important;
+        width: 72mm;
+        max-width: 100%;
+        margin: 0 auto;
+        padding: 4mm;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11pt;
+        color: #000;
+      }
+      #printReceiptArea .center { text-align: center; }
+      #printReceiptArea .hr { border-top: 1px dashed #000; margin: 6px 0; }
+      #printReceiptArea .rrow { display: flex; justify-content: space-between; gap: 6px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>ExpiryPOS</h1>
+  <div class="hdr-right">
+    <span id="syncStatus" class="sync-pill">Connecting...</span>
+    <div class="shop-bar">
+      <select id="shopSelect" onchange="switchShop(this.value)"></select>
+      <button onclick="addNewShop()">+ New Shop</button>
+    </div>
+  </div>
+</header>
+
+<nav>
+  <button class="active" onclick="showTab('pos', this)">1. POS Checkout</button>
+  <button onclick="showTab('stock', this)">2. Stock &amp; Expiry</button>
+  <button onclick="showTab('alerts', this)">3. Alerts &amp; Settings</button>
+</nav>
+
+<main>
+  <section id="tab-pos" class="tab active">
+    <div class="grid">
+      <div class="card">
+        <h2>Scan or Tap Product</h2>
+        <div class="scan-row">
+          <input id="barcodeSearch" placeholder="Type/scan barcode or name..." onkeydown="handleQuickScan(event)" />
+          <button class="btn btn-sm" onclick="openScanner('pos')">Scan Camera</button>
+        </div>
+        <label class="toggle-row">
+          <input type="checkbox" id="wedgeToggle" checked onchange="saveScannerPref()" />
+          PC USB/Bluetooth Barcode Reader Mode (auto-capture rapid scans anywhere on page)
+        </label>
+        <div id="posProducts" class="prod-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>Current Sale</h2>
+        <div id="cartItems"><p style="color:var(--muted);font-size:0.9rem;">Cart is empty.</p></div>
+        <div id="cartTaxSummary" class="cart-summary" style="display:none;">
+          <div class="row"><span>Subtotal (excl. VAT)</span><span id="cartSubtotal">M0.00</span></div>
+          <div class="row"><span>VAT Breakdown</span><span id="cartVat">M0.00</span></div>
+        </div>
+        <div class="cart-total">
+          <span>Total</span>
+          <span id="cartTotal">M0.00</span>
+        </div>
+
+        <div class="tender-box">
+          <div class="form-row">
+            <div>
+              <label>Payment Method</label>
+              <select id="tenderMethod" onchange="updateTenderUI()">
+                <option value="cash">Cash</option>
+                <option value="mobile">M-Pesa / EcoCash</option>
+                <option value="card">Card / EFT</option>
+                <option value="split">Split (Cash + Mobile/Card)</option>
+              </select>
+            </div>
+            <div id="refFieldWrap">
+              <label>Reference / Slip # (optional)</label>
+              <input id="tenderRef" placeholder="e.g. MP-88412" />
+            </div>
+          </div>
+          <div id="cashFieldsWrap" class="form-row">
+            <div>
+              <label id="cashTenderedLabel">Cash Tendered (M)</label>
+              <input id="cashTendered" type="number" step="0.01" min="0" placeholder="0.00" oninput="updateTenderUI()" />
+            </div>
+            <div id="splitOtherWrap" style="display:none;">
+              <label>Mobile / Card Portion (M)</label>
+              <input id="splitOtherAmt" type="number" step="0.01" min="0" placeholder="0.00" oninput="updateTenderUI()" />
+            </div>
+          </div>
+          <div id="changeLine" class="change-line" style="display:none;">
+            <span id="changeLabel">Change Due</span>
+            <span id="changeValue">M0.00</span>
+          </div>
+        </div>
+
+        <label class="toggle-row" style="margin-bottom:12px;">
+          <input type="checkbox" id="printReceiptToggle" onchange="savePrintPref()" />
+          Print receipt after sale (uncheck for paperless / WhatsApp)
+        </label>
+        <button class="btn" onclick="completeSale()">Complete Sale (FEFO Deduct)</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-stock" class="tab">
+    <div class="card">
+      <h2>Add Incoming Batch (Manual Expiry Date)</h2>
+      <div class="form-row">
+        <div>
+          <label>Barcode (Scan or Type)</label>
+          <div class="scan-row" style="margin-bottom:0;">
+            <input id="inBarcode" placeholder="e.g. 6001234567890" />
+            <button class="btn btn-sm btn-outline" onclick="openScanner('stock')">Scan</button>
+          </div>
+        </div>
+        <div>
+          <label>Product Name</label>
+          <input id="inName" placeholder="e.g. Clover Milk 1L" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Selling Price (M) — VAT-inclusive if registered</label>
+          <input id="inPrice" type="number" step="0.01" placeholder="24.50" />
+        </div>
+        <div>
+          <label>Quantity Received</label>
+          <input id="inQty" type="number" min="1" placeholder="20" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Expiry Date (Manual Input)</label>
+          <input id="inExpiry" type="date" />
+        </div>
+        <div>
+          <label>Tax / VAT Category</label>
+          <select id="inTax">
+            <option value="standard_15">Standard VAT (15%)</option>
+            <option value="reduced_10">Reduced Rate (10%)</option>
+            <option value="zero_0">Zero-Rated (0%)</option>
+            <option value="exempt">Exempt (No VAT)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Avg. Daily Sales (optional)</label>
+          <input id="inRate" type="number" step="0.1" placeholder="Auto-updates from POS" />
+        </div>
+        <div></div>
+      </div>
+      <button class="btn" onclick="addBatch()">Save Batch to Inventory</button>
+    </div>
+
+    <div class="card">
+      <h2>Current Batches (Oldest Expiry First)</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <button class="btn btn-sm btn-outline" onclick="exportBatchesCSV()">Export CSV (For Retailer)</button>
+        <button class="btn btn-sm btn-outline" onclick="exportBatchesJSON()">Export Dispatch JSON</button>
+        <label class="btn btn-sm" style="margin:0;display:inline-block;">
+          Import Dispatch JSON
+          <input type="file" accept=".json" style="display:none;" onchange="importBatchesJSON(event)" />
+        </label>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Product</th><th>Tax</th><th>Expiry</th><th>Days Left</th><th>Qty</th><th>Action</th></tr>
+          </thead>
+          <tbody id="batchTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-alerts" class="tab">
+    <div class="card">
+      <h2>Shop Tax &amp; Receipt Settings</h2>
+      <label class="toggle-row">
+        <input type="checkbox" id="vatRegisteredToggle" onchange="saveShopSettings()" />
+        VAT-Registered Shop (show VAT breakdown on cart &amp; receipts)
+      </label>
+      <div class="form-row">
+        <div>
+          <label>TIN / VAT Registration Number (optional)</label>
+          <input id="shopTinInput" placeholder="e.g. 200123456-7" onchange="saveShopSettings()" />
+        </div>
+        <div>
+          <label>Receipt Header Note (optional)</label>
+          <input id="shopNoteInput" placeholder="e.g. Thank you for shopping!" onchange="saveShopSettings()" />
+        </div>
+      </div>
+      <p style="font-size:0.78rem;color:var(--muted);margin:0;">
+        Internal POS receipt &amp; VAT summary only. Formal RSL/Lekuka e-invoicing with accredited QR validation requires a separate accredited backend.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Shift Sales &amp; Tender Summary</h2>
+      <div id="shiftStats" class="shift-grid"></div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Receipt</th><th>Time</th><th>Tender</th><th>Total</th><th>Status</th><th>Action</th></tr>
+          </thead>
+          <tbody id="salesTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Expiry Alerts &amp; Discount Recommendations</h2>
+      <button class="btn btn-wa" style="margin-bottom:12px;" onclick="sendWhatsAppDigest()">
+        Send Daily Alert to WhatsApp
+      </button>
+      <div id="alertsList"></div>
+    </div>
+
+    <div class="card">
+      <h2>Waste / Shrinkage Log</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Product</th><th>Expiry</th><th>Qty Pulled</th><th>Reason</th></tr>
+          </thead>
+          <tbody id="wasteTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Cloud &amp; Demo Controls</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm btn-outline" onclick="syncFromCloud(true)">Sync From Cloud Now</button>
+        <button class="btn btn-sm btn-danger" onclick="resetCurrentShop()">Reset This Shop's Demo Data</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="scanModal" class="modal-bg">
+  <div class="modal">
+    <h3 id="scanTitle">Scan Barcode</h3>
+    <div id="scanner-box"></div>
+    <button class="btn btn-danger" onclick="closeScanner()">Cancel</button>
+  </div>
+</div>
+
+<div id="receiptModal" class="modal-bg">
+  <div class="modal">
+    <h3>Sale Complete — Receipt</h3>
+    <div id="receiptPreview" class="receipt-paper"></div>
+    <div class="receipt-actions">
+      <button class="btn btn-outline" onclick="printLastReceipt()">Print Receipt</button>
+      <button class="btn btn-wa" onclick="shareReceiptWhatsApp()">WhatsApp Receipt</button>
+    </div>
+    <button class="btn" onclick="closeReceiptModal()">Done (No Print)</button>
+  </div>
+</div>
+
+<div id="printReceiptArea"></div>
+<div id="toast" class="toast"></div>
+
+<script>
+  const SUPABASE_URL = 'https://spxmfallkxnfjgivswoy.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_jHsoWX6r0WqzTDok2nJgtQ_TqLFo_3R';
+  let sb = null;
+  try {
+    if (window.supabase && SUPABASE_URL.startsWith('https://')) {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    }
+  } catch (err) {
+    console.warn('Supabase init failed, using local mode:', err);
+    sb = null;
+  }
+
+  const STORE_KEY = 'expirypos_v5_cloud_cache';
+  const WEDGE_PREF_KEY = 'expirypos_wedge_enabled';
+  const PRINT_PREF_KEY = 'expirypos_print_default';
+  const TAX_META = {
+    standard_15: { label: 'VAT 15%', short: '15%', rate: 0.15 },
+    reduced_10:  { label: 'VAT 10%', short: '10%', rate: 0.10 },
+    zero_0:      { label: 'Zero 0%', short: '0%',  rate: 0.00 },
+    exempt:      { label: 'Exempt',  short: 'EX',  rate: 0.00 }
+  };
+  const TENDER_LABELS = {
+    cash: 'Cash',
+    mobile: 'M-Pesa / EcoCash',
+    card: 'Card / EFT',
+    split: 'Split (Cash + Mobile/Card)'
+  };
+
+  let html5Qr = null;
+  let scanMode = 'pos';
+  let wedgeBuffer = '';
+  let wedgeLastTime = 0;
+  let lastReceipt = null;
+
+  function daysFromToday(offset) {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return d.toISOString().split('T')[0];
+  }
+
+  function daysLeft(dateStr) {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const exp = new Date(dateStr + 'T00:00:00');
+    return Math.round((exp - today) / 86400000);
+  }
+
+  function sampleShopData() {
+    return {
+      products: [
+        { id: 'p1', barcode: '6001299000111', name: 'Clover Milk 1L', price: 24.50, taxClass: 'zero_0', soldHistory: 18, daysTracked: 6 },
+        { id: 'p2', barcode: '6009876543210', name: 'Danone Yogurt 500g', price: 19.00, taxClass: 'standard_15', soldHistory: 10, daysTracked: 5 },
+        { id: 'p3', barcode: '6005555123456', name: 'Brown Bread 700g', price: 16.00, taxClass: 'zero_0', soldHistory: 28, daysTracked: 7 }
+      ],
+      batches: [
+        { id: 'b1', productId: 'p1', expiry: daysFromToday(-1), qty: 3 },
+        { id: 'b2', productId: 'p1', expiry: daysFromToday(4), qty: 15 },
+        { id: 'b3', productId: 'p2', expiry: daysFromToday(3), qty: 12 },
+        { id: 'b4', productId: 'p3', expiry: daysFromToday(6), qty: 10 }
+      ],
+      waste: [],
+      sales: [],
+      settings: { vatRegistered: true, tin: '', note: 'Thank you for shopping!' }
+    };
+  }
+
+  let db = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    } catch (_) {
+      return null;
+    }
+  })() || {
+    activeShopId: 'shop1',
+    shops: [
+      { id: 'shop1', name: 'Demo Mini-Market (Butha-Buthe)', data: sampleShopData() },
+      { id: 'shop2', name: 'Demo Wholesaler', data: { products: [], batches: [], waste: [], sales: [], settings: { vatRegistered: false, tin: '', note: '' } } }
+    ]
+  };
+  let cart = {};
+
+  function setSyncStatus(text) {
+    const el = document.getElementById('syncStatus');
+    if (el) el.textContent = text;
+  }
+
+  function getShop() {
+    if (!db || !Array.isArray(db.shops) || !db.shops.length) {
+      db = {
+        activeShopId: 'shop1',
+        shops: [{ id: 'shop1', name: 'Demo Mini-Market (Butha-Buthe)', data: sampleShopData() }]
+      };
+    }
+    const shop = db.shops.find(s => s.id === db.activeShopId) || db.shops[0];
+    shop.data = shop.data || { products: [], batches: [], waste: [], sales: [] };
+    shop.data.sales = shop.data.sales || [];
+    shop.data.settings = shop.data.settings || { vatRegistered: false, tin: '', note: 'Thank you!' };
+    return shop;
+  }
+
+  function saveLocal() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(db));
+    } catch (_) {}
+  }
+
+  function saveScannerPref() {
+    const el = document.getElementById('wedgeToggle');
+    if (el) localStorage.setItem(WEDGE_PREF_KEY, el.checked ? '1' : '0');
+  }
+
+  function loadScannerPref() {
+    const el = document.getElementById('wedgeToggle');
+    const saved = localStorage.getItem(WEDGE_PREF_KEY);
+    if (el && saved !== null) el.checked = saved === '1';
+  }
+
+  function savePrintPref() {
+    const el = document.getElementById('printReceiptToggle');
+    if (el) localStorage.setItem(PRINT_PREF_KEY, el.checked ? '1' : '0');
+  }
+
+  function loadPrintPref() {
+    const el = document.getElementById('printReceiptToggle');
+    const saved = localStorage.getItem(PRINT_PREF_KEY);
+    if (el && saved !== null) el.checked = saved === '1';
+  }
+
+  function saveShopSettings() {
+    const shop = getShop();
+    shop.data.settings = {
+      vatRegistered: document.getElementById('vatRegisteredToggle').checked,
+      tin: document.getElementById('shopTinInput').value.trim(),
+      note: document.getElementById('shopNoteInput').value.trim()
+    };
+    saveLocal();
+    renderCart();
+  }
+
+  function getTaxMeta(taxClass) {
+    return TAX_META[taxClass] || TAX_META.standard_15;
+  }
+
+  function computeCartTotals(cartMap, data, vatRegistered) {
+    let grossTotal = 0;
+    let totalVat = 0;
+    const byRate = {};
+    const lines = [];
+
+    Object.keys(cartMap).forEach(pid => {
+      const p = (data.products || []).find(x => x.id === pid);
+      if (!p) return;
+      const qty = cartMap[pid];
+      const lineGross = Number(p.price || 0) * qty;
+      const meta = getTaxMeta(p.taxClass);
+      const lineVat = vatRegistered && meta.rate > 0
+        ? lineGross - (lineGross / (1 + meta.rate))
+        : 0;
+      const lineNet = lineGross - lineVat;
+
+      grossTotal += lineGross;
+      totalVat += lineVat;
+      if (vatRegistered && meta.rate > 0) {
+        byRate[meta.short] = (byRate[meta.short] || 0) + lineVat;
+      }
+      lines.push({
+        productId: p.id,
+        name: p.name,
+        qty,
+        unitPrice: Number(p.price || 0),
+        lineGross,
+        lineNet,
+        lineVat,
+        taxShort: meta.short
+      });
+    });
+
+    return {
+      lines,
+      grossTotal,
+      totalVat,
+      subtotalExcl: grossTotal - totalVat,
+      byRate
+    };
+  }
+
+  function getTenderState(grossTotal) {
+    const method = document.getElementById('tenderMethod').value;
+    const ref = document.getElementById('tenderRef').value.trim();
+    const cashTendered = parseFloat(document.getElementById('cashTendered').value);
+    const splitOther = parseFloat(document.getElementById('splitOtherAmt').value);
+
+    const cashVal = isNaN(cashTendered) ? 0 : Math.max(0, cashTendered);
+    const otherVal = isNaN(splitOther) ? 0 : Math.max(0, splitOther);
+
+    if (method === 'cash') {
+      const changeDue = cashVal - grossTotal;
+      return { method, label: TENDER_LABELS[method], ref, cashTendered: cashVal, splitOther: 0, changeDue, valid: grossTotal === 0 || cashVal >= grossTotal };
+    }
+    if (method === 'split') {
+      const paid = cashVal + otherVal;
+      const changeDue = Math.max(0, cashVal - Math.max(0, grossTotal - otherVal));
+      return { method, label: TENDER_LABELS[method], ref, cashTendered: cashVal, splitOther: otherVal, changeDue, valid: grossTotal === 0 || paid >= grossTotal - 0.005 };
+    }
+    return { method, label: TENDER_LABELS[method], ref, cashTendered: 0, splitOther: 0, changeDue: 0, valid: true };
+  }
+
+  function updateTenderUI() {
+    const data = getShop().data;
+    const vatRegistered = !!(data.settings && data.settings.vatRegistered);
+    const totals = computeCartTotals(cart, data, vatRegistered);
+    const method = document.getElementById('tenderMethod').value;
+    const cashWrap = document.getElementById('cashFieldsWrap');
+    const splitOtherWrap = document.getElementById('splitOtherWrap');
+    const changeLine = document.getElementById('changeLine');
+
+    if (method === 'cash') {
+      cashWrap.style.display = 'grid';
+      splitOtherWrap.style.display = 'none';
+      changeLine.style.display = totals.grossTotal > 0 ? 'flex' : 'none';
+    } else if (method === 'split') {
+      cashWrap.style.display = 'grid';
+      splitOtherWrap.style.display = 'block';
+      changeLine.style.display = totals.grossTotal > 0 ? 'flex' : 'none';
+    } else {
+      cashWrap.style.display = 'none';
+      splitOtherWrap.style.display = 'none';
+      changeLine.style.display = 'none';
+    }
+
+    const t = getTenderState(totals.grossTotal);
+    const changeLabel = document.getElementById('changeLabel');
+    const changeValue = document.getElementById('changeValue');
+    if (method === 'cash') {
+      if (t.changeDue < 0) {
+        changeLabel.textContent = 'Shortfall';
+        changeValue.textContent = 'M' + Math.abs(t.changeDue).toFixed(2);
+        changeLine.className = 'change-line change-short';
+      } else {
+        changeLabel.textContent = 'Change Due';
+        changeValue.textContent = 'M' + t.changeDue.toFixed(2);
+        changeLine.className = 'change-line change-ok';
+      }
+    } else if (method === 'split') {
+      const paid = t.cashTendered + t.splitOther;
+      const diff = paid - totals.grossTotal;
+      if (diff < -0.005) {
+        changeLabel.textContent = 'Remaining Balance';
+        changeValue.textContent = 'M' + Math.abs(diff).toFixed(2);
+        changeLine.className = 'change-line change-short';
+      } else {
+        changeLabel.textContent = 'Cash Change';
+        changeValue.textContent = 'M' + t.changeDue.toFixed(2);
+        changeLine.className = 'change-line change-ok';
+      }
+    }
+  }
+
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg; el.style.display = 'block';
+    setTimeout(() => { el.style.display = 'none'; }, 2800);
+  }
+
+  async function syncShopToCloud(shop) {
+    saveLocal();
+    if (!sb || !shop) {
+      setSyncStatus('Local only');
+      return;
+    }
+    setSyncStatus('Syncing...');
+    try {
+      const { error: shopErr } = await sb.from('shops').upsert({ id: shop.id, name: shop.name });
+      if (shopErr) throw shopErr;
+
+      const prods = (shop.data.products || []).map(p => ({
+        id: p.id,
+        shop_id: shop.id,
+        barcode: p.barcode,
+        name: p.name,
+        price: Number(p.price) || 0,
+        sold_history: Number(p.soldHistory) || 0,
+        days_tracked: Number(p.daysTracked) || 7
+      }));
+      if (prods.length) {
+        const { error } = await sb.from('products').upsert(prods);
+        if (error) throw error;
+      }
+
+      const batches = (shop.data.batches || [])
+        .filter(b => b.qty > 0)
+        .map(b => ({
+          id: b.id,
+          shop_id: shop.id,
+          product_id: b.productId,
+          expiry: b.expiry,
+          qty: Number(b.qty) || 0
+        }));
+      const { error: delErr } = await sb.from('batches').delete().eq('shop_id', shop.id);
+      if (delErr) throw delErr;
+      if (batches.length) {
+        const { error } = await sb.from('batches').insert(batches);
+        if (error) throw error;
+      }
+
+      const waste = (shop.data.waste || []).map(w => ({
+        id: w.id,
+        shop_id: shop.id,
+        product_name: w.productName,
+        expiry: w.expiry,
+        qty: Number(w.qty) || 0,
+        reason: w.reason || 'Expired / Pulled'
+      }));
+      if (waste.length) {
+        const { error } = await sb.from('waste_logs').upsert(waste);
+        if (error) throw error;
+      }
+
+      setSyncStatus('Cloud synced');
+    } catch (err) {
+      console.error(err);
+      setSyncStatus('Offline / Local');
+    }
+  }
+
+  async function syncFromCloud(showNotice = false) {
+    if (!sb) {
+      setSyncStatus('Local only');
+      return;
+    }
+    setSyncStatus('Loading...');
+    try {
+      const [{ data: shops, error: sErr }, { data: prods, error: pErr }, { data: batches, error: bErr }, { data: waste, error: wErr }] =
+        await Promise.all([
+          sb.from('shops').select('*').order('created_at', { ascending: true }),
+          sb.from('products').select('*'),
+          sb.from('batches').select('*'),
+          sb.from('waste_logs').select('*').order('logged_at', { ascending: false })
+        ]);
+      if (sErr || pErr || bErr || wErr) throw (sErr || pErr || bErr || wErr);
+
+      if (shops && shops.length) {
+        const prevMap = {};
+        (db.shops || []).forEach(s => { prevMap[s.id] = s; });
+
+        db.shops = shops.map(s => {
+          const prevShop = prevMap[s.id];
+          const prevTaxByPid = {};
+          if (prevShop && prevShop.data && Array.isArray(prevShop.data.products)) {
+            prevShop.data.products.forEach(pp => { prevTaxByPid[pp.id] = pp.taxClass; });
+          }
+          return {
+            id: s.id,
+            name: s.name,
+            data: {
+              products: (prods || []).filter(p => p.shop_id === s.id).map(p => ({
+                id: p.id,
+                barcode: p.barcode,
+                name: p.name,
+                price: Number(p.price),
+                taxClass: prevTaxByPid[p.id] || 'standard_15',
+                soldHistory: Number(p.sold_history),
+                daysTracked: Number(p.days_tracked) || 7
+              })),
+              batches: (batches || []).filter(b => b.shop_id === s.id).map(b => ({
+                id: b.id,
+                productId: b.product_id,
+                expiry: b.expiry,
+                qty: Number(b.qty)
+              })),
+              waste: (waste || []).filter(w => w.shop_id === s.id).map(w => ({
+                id: w.id,
+                productName: w.product_name,
+                expiry: w.expiry,
+                qty: Number(w.qty),
+                reason: w.reason || 'Expired / Pulled'
+              })),
+              sales: (prevShop && prevShop.data && prevShop.data.sales) || [],
+              settings: (prevShop && prevShop.data && prevShop.data.settings) || { vatRegistered: false, tin: '', note: 'Thank you!' }
+            }
+          };
+        });
+        if (!db.shops.some(s => s.id === db.activeShopId)) {
+          db.activeShopId = db.shops[0].id;
+        }
+        saveLocal();
+        render();
+        setSyncStatus('Cloud synced');
+        if (showNotice) toast('Synced latest data from Supabase.');
+      } else {
+        await syncShopToCloud(getShop());
+        if (showNotice) toast('Seeded demo shop to Supabase.');
+      }
+    } catch (err) {
+      console.error(err);
+      setSyncStatus('Offline / Local');
+      if (showNotice) toast('Could not reach Supabase — using local cache.');
+    }
+  }
+
+  function switchShop(id) {
+    db.activeShopId = id;
+    cart = {};
+    saveLocal();
+    render();
+    toast('Switched to ' + getShop().name);
+  }
+
+  async function addNewShop() {
+    const name = prompt('Enter new shop / client name:');
+    if (!name || !name.trim()) return;
+    const id = 'shop_' + Date.now();
+    const newShop = {
+      id,
+      name: name.trim(),
+      data: { products: [], batches: [], waste: [], sales: [], settings: { vatRegistered: false, tin: '', note: 'Thank you!' } }
+    };
+    db.shops.push(newShop);
+    db.activeShopId = id;
+    cart = {};
+    render();
+    await syncShopToCloud(newShop);
+    toast('Created shop: ' + name.trim());
+  }
+
+  function showTab(name, btn) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    btn.classList.add('active');
+    render();
+  }
+
+  function openScanner(mode) {
+    scanMode = mode;
+    document.getElementById('scanTitle').textContent =
+      mode === 'pos' ? 'Scan Product to Add to Cart' : 'Scan Incoming Product Barcode';
+    document.getElementById('scanModal').classList.add('open');
+
+    if (typeof Html5Qrcode === 'undefined') {
+      toast('Scanner library loading — check internet connection.');
+      return;
+    }
+    html5Qr = new Html5Qrcode('scanner-box');
+    html5Qr.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 250, height: 150 } },
+      (decodedText) => {
+        closeScanner();
+        onBarcodeScanned(decodedText.trim(), scanMode);
+      },
+      () => {}
+    ).catch(() => {
+      toast('Camera needs HTTPS.');
+      closeScanner();
+    });
+  }
+
+  function closeScanner() {
+    document.getElementById('scanModal').classList.remove('open');
+    if (html5Qr) {
+      html5Qr.stop().catch(() => {}).finally(() => {
+        html5Qr.clear();
+        html5Qr = null;
+      });
+    }
+  }
+
+  function onBarcodeScanned(code, modeOverride) {
+    const activeMode = modeOverride || (document.getElementById('tab-stock').classList.contains('active') ? 'stock' : 'pos');
+    const data = getShop().data;
+    if (activeMode === 'pos') {
+      const p = data.products.find(x => x.barcode === code);
+      if (p) {
+        addToCart(p.id);
+        toast('Added: ' + p.name);
+      } else {
+        toast('New barcode ' + code + ' — add it in Stock & Expiry!');
+      }
+    } else {
+      document.getElementById('inBarcode').value = code;
+      const existing = data.products.find(x => x.barcode === code);
+      if (existing) {
+        document.getElementById('inName').value = existing.name;
+        document.getElementById('inPrice').value = existing.price;
+        document.getElementById('inTax').value = existing.taxClass || 'standard_15';
+        toast('Recognized ' + existing.name + ' — enter Qty & Expiry Date.');
+      } else {
+        toast('Scanned ' + code + ' — fill Name, Price, Qty & Expiry Date.');
+      }
+    }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    const toggle = document.getElementById('wedgeToggle');
+    if (toggle && !toggle.checked) return;
+
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+    const now = Date.now();
+    if (now - wedgeLastTime > 120) wedgeBuffer = '';
+    wedgeLastTime = now;
+
+    if (e.key === 'Enter') {
+      if (wedgeBuffer.length >= 4) {
+        e.preventDefault();
+        const code = wedgeBuffer.trim();
+        wedgeBuffer = '';
+        onBarcodeScanned(code);
+      } else {
+        wedgeBuffer = '';
+      }
+    } else if (e.key.length === 1) {
+      wedgeBuffer += e.key;
+    }
+  });
+
+  function totalStock(pid) {
+    return (getShop().data.batches || []).filter(b => b.productId === pid && b.qty > 0).reduce((s, b) => s + b.qty, 0);
+  }
+  function dailyRate(p) {
+    return Math.max(0.5, +((p.soldHistory || 0) / Math.max(1, p.daysTracked || 7)).toFixed(1));
+  }
+
+  function handleQuickScan(e) {
+    if (e.key !== 'Enter') return;
+    const q = e.target.value.trim().toLowerCase();
+    const p = getShop().data.products.find(x => x.barcode.toLowerCase() === q || x.name.toLowerCase().includes(q));
+    if (p) { addToCart(p.id); e.target.value = ''; }
+    else toast('Product not found — add it in Stock & Expiry.');
+  }
+
+  function addToCart(pid) {
+    const avail = totalStock(pid);
+    const inCart = cart[pid] || 0;
+    if (inCart >= avail) return toast('No more stock available');
+    cart[pid] = inCart + 1;
+    renderCart();
+  }
+
+  function removeFromCart(pid) {
+    if (!cart[pid]) return;
+    cart[pid]--;
+    if (cart[pid] <= 0) delete cart[pid];
+    renderCart();
+  }
+
+  function buildReceiptHtml(r) {
+    const itemsHtml = r.totals.lines.map(l => `
+      <div class="rrow">
+        <span>${l.name} (${l.qty}x${l.unitPrice.toFixed(2)})${r.vatRegistered ? ' [' + l.taxShort + ']' : ''}</span>
+        <span>M${l.lineGross.toFixed(2)}</span>
+      </div>
+    `).join('');
+
+    const vatRows = r.vatRegistered
+      ? Object.keys(r.totals.byRate).map(k =>
+          `<div class="rrow"><span>VAT @ ${k}</span><span>M${r.totals.byRate[k].toFixed(2)}</span></div>`
+        ).join('') +
+        `<div class="rrow"><span>Total Excl. VAT</span><span>M${r.totals.subtotalExcl.toFixed(2)}</span></div>`
+      : '';
+
+    const tenderRows = [
+      `<div class="rrow"><span>Paid Via</span><span>${r.tender.label}</span></div>`,
+      r.tender.ref ? `<div class="rrow"><span>Ref #</span><span>${r.tender.ref}</span></div>` : '',
+      r.tender.method === 'cash' ? `<div class="rrow"><span>Cash Tendered</span><span>M${r.tender.cashTendered.toFixed(2)}</span></div>` : '',
+      r.tender.method === 'split'
+        ? `<div class="rrow"><span>Cash / Mobile-Card</span><span>M${r.tender.cashTendered.toFixed(2)} / M${r.tender.splitOther.toFixed(2)}</span></div>`
+        : '',
+      (r.tender.method === 'cash' || r.tender.method === 'split')
+        ? `<div class="rrow"><span>Change</span><span>M${r.tender.changeDue.toFixed(2)}</span></div>`
+        : ''
+    ].filter(Boolean).join('');
+
+    return `
+      <div class="center"><strong>${r.shopName}</strong></div>
+      ${r.tin ? `<div class="center">TIN/VAT: ${r.tin}</div>` : ''}
+      <div class="center">Receipt #${r.id}${r.voided ? ' [VOIDED]' : ''}</div>
+      <div class="center">${r.timestamp}</div>
+      <div class="hr"></div>
+      ${itemsHtml}
+      <div class="hr"></div>
+      ${vatRows}
+      <div class="rrow"><strong>TOTAL</strong><strong>M${r.totals.grossTotal.toFixed(2)}</strong></div>
+      <div class="hr"></div>
+      ${tenderRows}
+      <div class="hr"></div>
+      <div class="center">${r.note || 'Thank you!'}</div>
+      <div class="center" style="font-size:0.75em;opacity:0.75;">ExpiryPOS Internal Receipt</div>
+    `;
+  }
+
+  function openReceiptModal(receipt) {
+    lastReceipt = receipt;
+    const html = buildReceiptHtml(receipt);
+    document.getElementById('receiptPreview').innerHTML = html;
+    document.getElementById('printReceiptArea').innerHTML = html;
+    document.getElementById('receiptModal').classList.add('open');
+  }
+
+  function closeReceiptModal() {
+    document.getElementById('receiptModal').classList.remove('open');
+  }
+
+  function printLastReceipt() {
+    if (!lastReceipt) return;
+    document.getElementById('printReceiptArea').innerHTML = buildReceiptHtml(lastReceipt);
+    window.print();
+  }
+
+  function shareReceiptWhatsApp() {
+    if (!lastReceipt) return;
+    const r = lastReceipt;
+    const lines = [
+      `*${r.shopName}*`,
+      r.tin ? `TIN/VAT: ${r.tin}` : '',
+      `Receipt #${r.id} (${r.timestamp})`,
+      '----------------'
+    ].filter(Boolean);
+
+    r.totals.lines.forEach(l => {
+      lines.push(`${l.name} x${l.qty} — M${l.lineGross.toFixed(2)}${r.vatRegistered ? ' [' + l.taxShort + ']' : ''}`);
+    });
+    lines.push('----------------');
+    if (r.vatRegistered) {
+      lines.push(`Excl. VAT: M${r.totals.subtotalExcl.toFixed(2)}`);
+      lines.push(`Total VAT: M${r.totals.totalVat.toFixed(2)}`);
+    }
+    lines.push(`*TOTAL: M${r.totals.grossTotal.toFixed(2)}*`);
+    lines.push(`Tender: ${r.tender.label}${r.tender.ref ? ' (Ref: ' + r.tender.ref + ')' : ''}`);
+    if (r.tender.method === 'cash' || r.tender.method === 'split') {
+      lines.push(`Change: M${r.tender.changeDue.toFixed(2)}`);
+    }
+    if (r.note) lines.push(r.note);
+
+    window.open('https://wa.me/?text=' + encodeURIComponent(lines.join('
+')), '_blank');
+  }
+
+  async function completeSale() {
+    const pids = Object.keys(cart);
+    if (!pids.length) return toast('Cart is empty');
+    const shop = getShop();
+    const data = shop.data;
+
+    const vatRegistered = !!(data.settings && data.settings.vatRegistered);
+    const totals = computeCartTotals(cart, data, vatRegistered);
+    const tender = getTenderState(totals.grossTotal);
+
+    if (!tender.valid) {
+      return toast('Tendered amount is less than the sale total.');
+    }
+
+    const expiredHits = [];
+    pids.forEach(pid => {
+      const oldest = data.batches
+        .filter(b => b.productId === pid && b.qty > 0)
+        .sort((a, b) => a.expiry.localeCompare(b.expiry))[0];
+      if (oldest && daysLeft(oldest.expiry) <= 0) {
+        const p = data.products.find(x => x.id === pid);
+        expiredHits.push(`${p ? p.name : 'Item'} (expired ${oldest.expiry})`);
+      }
+    });
+
+    if (expiredHits.length) {
+      const pin = prompt(
+        `BLOCKED — Expired batch detected:
+• ${expiredHits.join('
+• ')}
+
+Enter Manager Override PIN to proceed (or Cancel and pull batch in Tab 2):`
+      );
+      if (pin !== '1234') {
+        return toast('Sale blocked — expired stock requires manager override.');
+      }
+    }
+
+    const receipt = {
+      id: 'R' + String(Date.now()).slice(-6),
+      timestamp: new Date().toLocaleString(),
+      shopName: shop.name,
+      tin: (data.settings && data.settings.tin) || '',
+      note: (data.settings && data.settings.note) || 'Thank you!',
+      vatRegistered,
+      tender,
+      totals,
+      voided: false
+    };
+
+    pids.forEach(pid => {
+      let need = cart[pid];
+      const p = data.products.find(x => x.id === pid);
+      if (p) p.soldHistory += need;
+      const sorted = data.batches
+        .filter(b => b.productId === pid && b.qty > 0)
+        .sort((a, b) => a.expiry.localeCompare(b.expiry));
+      for (const b of sorted) {
+        if (need <= 0) break;
+        const take = Math.min(b.qty, need);
+        b.qty -= take;
+        need -= take;
+      }
+    });
+
+    data.sales.unshift(receipt);
+    cart = {};
+    document.getElementById('tenderRef').value = '';
+    document.getElementById('cashTendered').value = '';
+    document.getElementById('splitOtherAmt').value = '';
+    render();
+    openReceiptModal(receipt);
+    if (document.getElementById('printReceiptToggle').checked) {
+      setTimeout(() => printLastReceipt(), 250);
+    }
+    await syncShopToCloud(shop);
+    toast('Sale completed & synced!');
+  }
+
+  async function voidSale(saleId) {
+    const pin = prompt('Enter Manager PIN to void this sale and restore FEFO stock:');
+    if (pin !== '1234') return toast('Void cancelled — invalid PIN.');
+
+    const shop = getShop();
+    const sale = (shop.data.sales || []).find(s => s.id === saleId);
+    if (!sale || sale.voided) return;
+
+    sale.voided = true;
+    const farExpiry = daysFromToday(30);
+    (sale.totals.lines || []).forEach(l => {
+      const p = shop.data.products.find(x => x.id === l.productId);
+      if (p) p.soldHistory = Math.max(0, (p.soldHistory || 0) - l.qty);
+      shop.data.batches.push({
+        id: 'b_void_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        productId: l.productId,
+        expiry: farExpiry,
+        qty: l.qty
+      });
+    });
+
+    render();
+    await syncShopToCloud(shop);
+    toast(`Receipt #${sale.id} voided & stock restored.`);
+  }
+
+  function viewReceiptById(saleId) {
+    const sale = (getShop().data.sales || []).find(s => s.id === saleId);
+    if (sale) openReceiptModal(sale);
+  }
+
+  async function addBatch() {
+    const shop = getShop();
+    const data = shop.data;
+    const barcode = document.getElementById('inBarcode').value.trim();
+    const name = document.getElementById('inName').value.trim();
+    const price = parseFloat(document.getElementById('inPrice').value);
+    const qty = parseInt(document.getElementById('inQty').value, 10);
+    const expiry = document.getElementById('inExpiry').value;
+    const taxClass = document.getElementById('inTax').value || 'standard_15';
+    const rate = parseFloat(document.getElementById('inRate').value);
+
+    if (!name || isNaN(price) || isNaN(qty) || !expiry) {
+      return toast('Fill in Name, Price, Quantity, and Expiry Date.');
+    }
+
+    let prod = data.products.find(p => (barcode && p.barcode === barcode) || p.name.toLowerCase() === name.toLowerCase());
+    if (!prod) {
+      prod = {
+        id: 'p' + Date.now(),
+        barcode: barcode || 'N/A',
+        name, price, taxClass,
+        soldHistory: isNaN(rate) ? 2 : rate * 7,
+        daysTracked: 7
+      };
+      data.products.push(prod);
+    } else {
+      prod.price = price;
+      prod.taxClass = taxClass;
+    }
+
+    data.batches.push({ id: 'b' + Date.now(), productId: prod.id, expiry, qty });
+    ['inBarcode','inName','inPrice','inQty','inExpiry','inRate'].forEach(id => document.getElementById(id).value = '');
+    render();
+    await syncShopToCloud(shop);
+    toast('Batch saved & synced!');
+  }
+
+  async function pullBatch(bid) {
+    const shop = getShop();
+    const batch = shop.data.batches.find(b => b.id === bid);
+    if (batch && batch.qty > 0) {
+      const prod = shop.data.products.find(p => p.id === batch.productId);
+      shop.data.waste = shop.data.waste || [];
+      shop.data.waste.unshift({
+        id: 'w' + Date.now(),
+        productName: prod ? prod.name : 'Unknown',
+        expiry: batch.expiry,
+        qty: batch.qty,
+        reason: daysLeft(batch.expiry) <= 0 ? 'Expired / Pulled' : 'Manual Pull'
+      });
+    }
+    shop.data.batches = shop.data.batches.filter(b => b.id !== bid);
+    render();
+    await syncShopToCloud(shop);
+    toast('Batch pulled & logged to waste.');
+  }
+
+  async function resetCurrentShop() {
+    const shop = getShop();
+    shop.data = sampleShopData();
+    cart = {};
+    render();
+    await syncShopToCloud(shop);
+    toast('Demo data restored.');
+  }
+
+  function sendWhatsAppDigest() {
+    const shop = getShop();
+    const data = shop.data;
+    const sorted = [...(data.batches || [])]
+      .filter(b => b.qty > 0)
+      .sort((a, b) => a.expiry.localeCompare(b.expiry));
+
+    const lines = [`*ExpiryPOS Daily Alert — ${shop.name}*`];
+    sorted.forEach(b => {
+      const p = (data.products || []).find(x => x.id === b.productId);
+      if (!p) return;
+      const dl = daysLeft(b.expiry);
+      const rate = dailyRate(p);
+      const proj = Math.round(rate * Math.max(0, dl));
+      if (dl <= 0) {
+        lines.push(`🔴 EXPIRED: ${p.name} (${b.qty} units) — Pull now`);
+      } else if (b.qty > proj) {
+        const disc = dl <= 2 ? '40–50%' : '25–30%';
+        lines.push(`🟡 ${p.name} (${b.qty} left, ${dl}d) — Discount ${disc}`);
+      }
+    });
+
+    if (lines.length === 1) lines.push('✅ All stock on track — no urgent alerts.');
+    const url = 'https://wa.me/?text=' + encodeURIComponent(lines.join('
+'));
+    window.open(url, '_blank');
+  }
+
+  function exportBatchesCSV() {
+    const shop = getShop();
+    const rows = [['product_name', 'barcode', 'price', 'tax_class', 'expiry', 'qty']];
+    (shop.data.batches || []).filter(b => b.qty > 0).forEach(b => {
+      const p = shop.data.products.find(x => x.id === b.productId);
+      if (!p) return;
+      rows.push([`"${p.name.replace(/"/g, '""')}"`, p.barcode, p.price, p.taxClass || 'standard_15', b.expiry, b.qty]);
+    });
+    const blob = new Blob([rows.map(r => r.join(',')).join('
+')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `expirypos-${shop.id}-batches.csv`;
+    a.click();
+    toast('CSV exported.');
+  }
+
+  function exportBatchesJSON() {
+    const shop = getShop();
+    const payload = {
+      sourceShop: shop.name,
+      exportedAt: new Date().toISOString(),
+      batches: (shop.data.batches || []).filter(b => b.qty > 0).map(b => {
+        const p = shop.data.products.find(x => x.id === b.productId);
+        return p ? { barcode: p.barcode, name: p.name, price: p.price, taxClass: p.taxClass || 'standard_15', expiry: b.expiry, qty: b.qty } : null;
+      }).filter(Boolean)
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `expirypos-dispatch-${shop.id}.json`;
+    a.click();
+    toast('Dispatch JSON exported.');
+  }
+
+  async function importBatchesJSON(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const items = Array.isArray(parsed.batches) ? parsed.batches : [];
+      if (!items.length) return toast('No batches found in file.');
+      const shop = getShop();
+      items.forEach(item => {
+        let prod = shop.data.products.find(p =>
+          (item.barcode && p.barcode === item.barcode) ||
+          p.name.toLowerCase() === String(item.name || '').toLowerCase()
+        );
+        if (!prod) {
+          prod = {
+            id: 'p' + Date.now() + Math.floor(Math.random() * 1000),
+            barcode: item.barcode || 'N/A',
+            name: item.name || 'Imported Item',
+            price: Number(item.price) || 0,
+            taxClass: item.taxClass || 'standard_15',
+            soldHistory: 2,
+            daysTracked: 7
+          };
+          shop.data.products.push(prod);
+        }
+        shop.data.batches.push({
+          id: 'b' + Date.now() + Math.floor(Math.random() * 1000),
+          productId: prod.id,
+          expiry: item.expiry,
+          qty: Number(item.qty) || 0
+        });
+      });
+      render();
+      await syncShopToCloud(shop);
+      toast(`Imported ${items.length} batches & synced!`);
+    } catch (err) {
+      console.error(err);
+      toast('Invalid JSON file.');
+    }
+    e.target.value = '';
+  }
+
+  function renderCart() {
+    const data = getShop().data;
+    const vatRegistered = !!(data.settings && data.settings.vatRegistered);
+    const el = document.getElementById('cartItems');
+    const taxBox = document.getElementById('cartTaxSummary');
+    const pids = Object.keys(cart);
+
+    if (!pids.length) {
+      el.innerHTML = '<p style="color:var(--muted);font-size:0.9rem;">Cart is empty.</p>';
+      taxBox.style.display = 'none';
+      document.getElementById('cartTotal').textContent = 'M0.00';
+      updateTenderUI();
+      return;
+    }
+
+    const totals = computeCartTotals(cart, data, vatRegistered);
+    el.innerHTML = pids.map(pid => {
+      const p = data.products.find(x => x.id === pid);
+      if (!p) return '';
+      const sub = p.price * cart[pid];
+      const meta = getTaxMeta(p.taxClass);
+      return `<div class="cart-item">
+        <span>${p.name} × ${cart[pid]}${vatRegistered ? ` <small style="color:var(--muted)">[${meta.short}]</small>` : ''}</span>
+        <span>M${sub.toFixed(2)} <button class="btn btn-sm btn-danger" onclick="removeFromCart('${pid}')">-</button></span>
+      </div>`;
+    }).join('');
+
+    if (vatRegistered) {
+      taxBox.style.display = 'block';
+      document.getElementById('cartSubtotal').textContent = 'M' + totals.subtotalExcl.toFixed(2);
+      const breakdown = Object.keys(totals.byRate).map(k => `${k}: M${totals.byRate[k].toFixed(2)}`).join(', ');
+      document.getElementById('cartVat').textContent = breakdown || 'M0.00';
+    } else {
+      taxBox.style.display = 'none';
+    }
+    document.getElementById('cartTotal').textContent = 'M' + totals.grossTotal.toFixed(2);
+    updateTenderUI();
+  }
+
+  function renderShiftSummary(sales) {
+    const active = sales.filter(s => !s.voided);
+    const byTender = { cash: 0, mobile: 0, card: 0, split: 0 };
+    let gross = 0;
+    active.forEach(s => {
+      const amt = Number(s.totals.grossTotal || 0);
+      gross += amt;
+      const m = (s.tender && s.tender.method) || 'cash';
+      byTender[m] = (byTender[m] || 0) + amt;
+    });
+
+    document.getElementById('shiftStats').innerHTML = `
+      <div class="shift-stat"><div class="k">Net Sales (${active.length})</div><div class="v">M${gross.toFixed(2)}</div></div>
+      <div class="shift-stat"><div class="k">Cash</div><div class="v">M${byTender.cash.toFixed(2)}</div></div>
+      <div class="shift-stat"><div class="k">M-Pesa / EcoCash</div><div class="v">M${byTender.mobile.toFixed(2)}</div></div>
+      <div class="shift-stat"><div class="k">Card / Split</div><div class="v">M${(byTender.card + byTender.split).toFixed(2)}</div></div>
+    `;
+
+    document.getElementById('salesTable').innerHTML = sales.length
+      ? sales.slice(0, 15).map(s => `
+          <tr>
+            <td>#${s.id}</td>
+            <td>${s.timestamp}</td>
+            <td>${(s.tender && s.tender.label) || 'Cash'}${s.tender && s.tender.ref ? ' (' + s.tender.ref + ')' : ''}</td>
+            <td>M${Number(s.totals.grossTotal || 0).toFixed(2)}</td>
+            <td><span class="badge ${s.voided ? 'red' : 'green'}">${s.voided ? 'Voided' : 'Paid'}</span></td>
+            <td style="white-space:nowrap;">
+              <button class="btn btn-sm btn-outline" onclick="viewReceiptById('${s.id}')">Receipt</button>
+              ${s.voided ? '' : `<button class="btn btn-sm btn-danger" onclick="voidSale('${s.id}')">Void</button>`}
+            </td>
+          </tr>
+        `).join('')
+      : '<tr><td colspan="6" style="color:var(--muted);">No sales recorded in this shift yet.</td></tr>';
+  }
+
+  function render() {
+    const shop = getShop();
+    const shopSel = document.getElementById('shopSelect');
+    shopSel.innerHTML = db.shops.map(s =>
+      `<option value="${s.id}" ${s.id === db.activeShopId ? 'selected' : ''}>${s.name}</option>`
+    ).join('');
+
+    const data = shop.data;
+    data.products = data.products || [];
+    data.batches = data.batches || [];
+    data.waste = data.waste || [];
+    data.sales = data.sales || [];
+    data.settings = data.settings || { vatRegistered: false, tin: '', note: 'Thank you!' };
+
+    document.getElementById('vatRegisteredToggle').checked = !!data.settings.vatRegistered;
+    document.getElementById('shopTinInput').value = data.settings.tin || '';
+    document.getElementById('shopNoteInput').value = data.settings.note || '';
+
+    document.getElementById('posProducts').innerHTML = data.products.length
+      ? data.products.map(p => `
+          <button class="prod-btn" onclick="addToCart('${p.id}')">
+            <div class="name">${p.name}</div>
+            <div class="meta">Stock: ${totalStock(p.id)} | ${getTaxMeta(p.taxClass).short}</div>
+            <div class="price">M${Number(p.price || 0).toFixed(2)}</div>
+          </button>`).join('')
+      : '<p style="color:var(--muted);font-size:0.9rem;">No products yet — add stock in Tab 2.</p>';
+    renderCart();
+    renderShiftSummary(data.sales);
+
+    const sorted = [...data.batches].filter(b => b.qty > 0).sort((a, b) => a.expiry.localeCompare(b.expiry));
+    document.getElementById('batchTable').innerHTML = sorted.map(b => {
+      const p = data.products.find(x => x.id === b.productId) || { name: '?', taxClass: 'standard_15' };
+      const dl = daysLeft(b.expiry);
+      const cls = dl <= 0 ? 'red' : dl <= 5 ? 'amber' : 'green';
+      const label = dl < 0 ? `${Math.abs(dl)}d ago` : dl === 0 ? 'Today' : `${dl}d`;
+      return `<tr>
+        <td>${p.name}</td><td>${getTaxMeta(p.taxClass).short}</td><td>${b.expiry}</td>
+        <td><span class="badge ${cls}">${label}</span></td><td>${b.qty}</td>
+        <td><button class="btn btn-sm btn-danger" onclick="pullBatch('${b.id}')">Pull</button></td>
+      </tr>`;
+    }).join('');
+
+    document.getElementById('wasteTable').innerHTML = data.waste.length
+      ? data.waste.map(w => `<tr><td>${w.productName}</td><td>${w.expiry}</td><td>${w.qty}</td><td>${w.reason}</td></tr>`).join('')
+      : '<tr><td colspan="4" style="color:var(--muted);">No pulled or wasted batches logged yet.</td></tr>';
+
+    const alertsEl = document.getElementById('alertsList');
+    if (!sorted.length) {
+      alertsEl.innerHTML = '<p style="color:var(--muted);">No active stock in this shop.</p>';
+      return;
+    }
+    alertsEl.innerHTML = sorted.map(b => {
+      const p = data.products.find(x => x.id === b.productId) || { name: 'Unknown', soldHistory: 0, daysTracked: 7 };
+      const dl = daysLeft(b.expiry);
+      const rate = dailyRate(p);
+      const projectedSell = Math.round(rate * Math.max(0, dl));
+      if (dl <= 0) {
+        return `<div class="alert red"><strong>${p.name} (${b.qty} units) — EXPIRED</strong><br/>Pull off the shelf immediately and log as waste.</div>`;
+      }
+      if (b.qty > projectedSell) {
+        const discount = dl <= 2 ? '40–50%' : '25–30%';
+        return `<div class="alert amber"><strong>${p.name} (${b.qty} units, expires in ${dl} days)</strong><br/>At ~${rate}/day, you'll only sell ~${projectedSell} before expiry. <strong>Recommendation: Put a ${discount} markdown sticker on this batch today.</strong></div>`;
+      }
+      return `<div class="alert green"><strong>${p.name} (${b.qty} units, expires in ${dl} days)</strong><br/>On track to sell out at ~${rate}/day. No discount needed.</div>`;
+    }).join('');
+  }
+
+  loadScannerPref();
+  loadPrintPref();
+  try {
+    render();
+  } catch (err) {
+    console.error(err);
+    document.body.innerHTML = '<pre style="padding:16px;white-space:pre-wrap;">Render error: ' + err.message + '</pre>';
+  }
+  syncFromCloud(false);
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('SW failed:', err));
+    });
+  }
+</script>
+</body>
+</html>
