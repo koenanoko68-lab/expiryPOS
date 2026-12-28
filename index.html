@@ -411,7 +411,7 @@
       <div style="overflow-x:auto;">
         <table>
           <thead>
-            <tr><th>Name</th><th>Role</th><th>Action</th></tr>
+            <tr><th>Name</th><th>Role</th><th>Change PIN</th><th>Action</th></tr>
           </thead>
           <tbody id="usersTable"></tbody>
         </table>
@@ -821,6 +821,24 @@
     logAudit('User Added', `${name} (${role})`); saveLocal(); renderAuditLog(); toast('Added user: ' + name);
   }
 
+
+  function updateStaffPin(userId) {
+    if (!isAdmin()) return toast('Manager login required.');
+    const inp = document.getElementById('pin_' + userId);
+    const newPin = inp ? inp.value.trim() : '';
+    if (newPin.length < 4) return toast('Enter at least 4 digits for the new PIN.');
+    const shop = getShop();
+    const target = shop.data.users.find(u => u.id === userId);
+    if (!target) return;
+    target.pin = newPin;
+    inp.value = '';
+    saveLocal();
+    logAudit('PIN Changed', `Updated PIN for ${target.name} (${target.role})`);
+    saveLocal();
+    renderAuditLog();
+    toast('PIN updated for ' + target.name);
+  }
+
   function deleteStaffUser(userId) {
     if (!isAdmin()) return toast('Manager login required.');
     if (currentUser && currentUser.id === userId) return toast('You cannot delete your active session.');
@@ -850,6 +868,10 @@
       <tr>
         <td>${u.name}</td>
         <td>${u.role === 'admin' ? 'Manager (Admin)' : 'Cashier'}</td>
+        <td style="white-space:nowrap;">
+          <input id="pin_${u.id}" type="password" inputmode="numeric" placeholder="New 4+ PIN" style="width:105px;padding:5px 7px;font-size:0.82rem;" />
+          <button class="btn btn-sm btn-outline" onclick="updateStaffPin('${u.id}')">Set PIN</button>
+        </td>
         <td><button class="btn btn-sm btn-danger" onclick="deleteStaffUser('${u.id}')">Delete</button></td>
       </tr>
     `).join('');
