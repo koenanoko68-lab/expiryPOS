@@ -1,0 +1,2361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ExpiryPOS — Offline POS + Staff Login + Stocktaking + Receipts</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f766e" />
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9; --card: #ffffff; --primary: #0f766e; --primary-dark: #115e59;
+      --text: #1e293b; --muted: #64748b; --border: #e2e8f0;
+      --red: #dc2626; --red-bg: #fef2f2;
+      --amber: #d97706; --amber-bg: #fffbeb;
+      --green: #16a34a; --green-bg: #f0fdf4;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--primary); color: #fff; padding: 12px 16px;
+      display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    .hdr-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .sync-pill {
+      font-size: 0.78rem; padding: 4px 8px; border-radius: 999px;
+      background: rgba(255,255,255,0.18); color: #fff;
+    }
+    .shop-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .shop-bar select {
+      padding: 6px 10px; border-radius: 6px; border: none; font-size: 0.9rem;
+      background: #fff; color: var(--text); font-weight: 600;
+    }
+    .shop-bar button {
+      padding: 6px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.6);
+      background: transparent; color: #fff; font-size: 0.85rem; cursor: pointer;
+    }
+    nav {
+      display: flex; background: var(--card); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 10;
+    }
+    nav button {
+      flex: 1; padding: 13px 8px; border: none; background: transparent;
+      font-size: 0.92rem; font-weight: 600; color: var(--muted); cursor: pointer;
+      border-bottom: 3px solid transparent;
+    }
+    nav button.active { color: var(--primary); border-bottom-color: var(--primary); }
+    main { max-width: 980px; margin: 16px auto; padding: 0 12px 48px; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.05rem; }
+    .scan-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .scan-row input { flex: 1; }
+    .toggle-row {
+      display: flex; align-items: center; gap: 8px; font-size: 0.84rem;
+      color: var(--muted); margin-bottom: 10px; cursor: pointer;
+    }
+    .toggle-row input[type="checkbox"] { width: auto; }
+    .prod-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 10px; }
+    .prod-btn {
+      border: 1px solid var(--border); background: #fff; border-radius: 8px;
+      padding: 11px; text-align: left; cursor: pointer; transition: 0.15s;
+    }
+    .prod-btn:hover { border-color: var(--primary); background: #f0fdfa; }
+    .prod-btn .name { font-weight: 600; font-size: 0.92rem; margin-bottom: 3px; }
+    .prod-btn .meta { font-size: 0.78rem; color: var(--muted); }
+    .prod-btn .price { font-weight: 700; color: var(--primary); margin-top: 6px; }
+    .cart-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem;
+    }
+    .cart-summary {
+      margin: 12px 0; padding-top: 8px; border-top: 1px dashed var(--border);
+      font-size: 0.88rem; color: var(--muted);
+    }
+    .cart-summary .row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .cart-total {
+      display: flex; justify-content: space-between; font-size: 1.2rem;
+      font-weight: 700; margin: 10px 0 12px; color: var(--text);
+    }
+    .tender-box {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; margin-bottom: 12px;
+    }
+    .tender-box .form-row { margin-bottom: 8px; }
+    .tender-box .form-row:last-child { margin-bottom: 0; }
+    .change-line {
+      display: flex; justify-content: space-between; font-size: 0.9rem;
+      font-weight: 600; margin-top: 6px;
+    }
+    .change-ok { color: var(--green); }
+    .change-short { color: var(--red); }
+    .btn {
+      width: 100%; padding: 11px 14px; border: none; border-radius: 8px;
+      background: var(--primary); color: #fff; font-weight: 600; font-size: 0.92rem; cursor: pointer;
+    }
+    .btn:hover { background: var(--primary-dark); }
+    .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+    .btn-sm { width: auto; padding: 7px 11px; font-size: 0.85rem; }
+    .btn-danger { background: var(--red); }
+    .btn-wa { background: #16a34a; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    @media (max-width: 520px) { .form-row { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
+    input, select {
+      width: 100%; padding: 9px 10px; border: 1px solid var(--border);
+      border-radius: 6px; font-size: 0.95rem;
+    }
+    .alert {
+      border-radius: 8px; padding: 12px 14px; margin-bottom: 10px;
+      border-left: 4px solid; font-size: 0.92rem;
+    }
+    .alert.red { background: var(--red-bg); border-color: var(--red); }
+    .alert.amber { background: var(--amber-bg); border-color: var(--amber); }
+    .alert.green { background: var(--green-bg); border-color: var(--green); }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 99px;
+      font-size: 0.75rem; font-weight: 600;
+    }
+    .badge.red { background: #fee2e2; color: var(--red); }
+    .badge.amber { background: #fef3c7; color: var(--amber); }
+    .badge.green { background: #dcfce7; color: var(--green); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.8);
+      display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    #loginModal { z-index: 90; }
+    .modal {
+      background: #fff; border-radius: 12px; width: 100%; max-width: 420px; padding: 16px;
+      max-height: 92vh; overflow-y: auto;
+    }
+    .modal h3 { margin: 0 0 10px; font-size: 1rem; }
+    #scanner-box { width: 100%; min-height: 240px; border-radius: 8px; overflow: hidden; margin-bottom: 12px; background: #000; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #1e293b; color: #fff; padding: 10px 18px; border-radius: 8px;
+      font-size: 0.9rem; display: none; z-index: 120; text-align: center;
+    }
+    .receipt-paper {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.84rem;
+      background: #fff;
+      border: 1px dashed #94a3b8;
+      border-radius: 6px;
+      padding: 14px;
+      color: #0f172a;
+      line-height: 1.45;
+      margin-bottom: 12px;
+    }
+    .receipt-paper .center { text-align: center; }
+    .receipt-paper .hr { border-top: 1px dashed #64748b; margin: 8px 0; }
+    .receipt-paper .rrow { display: flex; justify-content: space-between; gap: 8px; }
+    .receipt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .shift-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .shift-stat { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .shift-stat .k { font-size: 0.76rem; color: var(--muted); }
+    .shift-stat .v { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+
+    #printReceiptArea { display: none; }
+    @media print {
+      body > *:not(#printReceiptArea) { display: none !important; }
+      body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+      #printReceiptArea {
+        display: block !important;
+        width: 72mm;
+        max-width: 100%;
+        margin: 0 auto;
+        padding: 4mm;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11pt;
+        color: #000;
+      }
+      #printReceiptArea .center { text-align: center; }
+      #printReceiptArea .hr { border-top: 1px dashed #000; margin: 6px 0; }
+      #printReceiptArea .rrow { display: flex; justify-content: space-between; gap: 6px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>ExpiryPOS</h1>
+  <div class="hdr-right">
+    <span id="syncStatus" class="sync-pill">Lekuka Bridge: localhost:3845</span>
+    <span id="activeUserPill" class="sync-pill">Signed out</span>
+    <div class="shop-bar">
+      <select id="shopSelect" onchange="switchShop(this.value)"></select>
+      <button id="newShopBtn" onclick="addNewShop()">+ New Shop</button>
+      <button onclick="logoutUser()">Switch User</button>
+    </div>
+  </div>
+</header>
+
+<nav>
+  <button class="active" onclick="showTab('pos', this)">1. POS Checkout</button>
+  <button onclick="showTab('stock', this)">2. Stock &amp; Expiry</button>
+  <button onclick="showTab('alerts', this)">3. Alerts &amp; Settings</button>
+</nav>
+
+<main>
+  <section id="tab-pos" class="tab active">
+    <div class="grid">
+      <div class="card">
+        <h2>Scan or Tap Product</h2>
+        <div class="scan-row">
+          <input id="barcodeSearch" placeholder="Type/scan barcode or name..." onkeydown="handleQuickScan(event)" />
+          <button class="btn btn-sm" onclick="openScanner('pos')">Scan Camera</button>
+        </div>
+        <label class="toggle-row">
+          <input type="checkbox" id="wedgeToggle" checked onchange="saveScannerPref()" />
+          PC USB/Bluetooth Barcode Reader Mode (auto-capture rapid scans anywhere on page)
+        </label>
+        <div id="posProducts" class="prod-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>Current Sale</h2>
+        <div id="cartItems"><p style="color:var(--muted);font-size:0.9rem;">Cart is empty.</p></div>
+        <div id="cartTaxSummary" class="cart-summary" style="display:none;">
+          <div class="row"><span>Subtotal (excl. VAT)</span><span id="cartSubtotal">M0.00</span></div>
+          <div class="row"><span>VAT Breakdown</span><span id="cartVat">M0.00</span></div>
+        </div>
+        <div class="cart-total">
+          <span>Total</span>
+          <span id="cartTotal">M0.00</span>
+        </div>
+
+        <div class="tender-box">
+          <div class="form-row">
+            <div>
+              <label>Payment Method</label>
+              <select id="tenderMethod" onchange="updateTenderUI()">
+                <option value="cash">Cash</option>
+                <option value="mpesa">M-Pesa</option>
+                <option value="ecocash">EcoCash</option>
+                <option value="card">Card / EFT</option>
+                <option value="split">Split (Cash + Mobile/Card)</option>
+              </select>
+            </div>
+            <div id="refFieldWrap">
+              <label>Reference / Slip # (optional)</label>
+              <input id="tenderRef" placeholder="e.g. MP-88412 / EC-12345" />
+            </div>
+          </div>
+          <div id="cashFieldsWrap" class="form-row">
+            <div>
+              <label id="cashTenderedLabel">Cash Tendered (M)</label>
+              <input id="cashTendered" type="number" step="0.01" min="0" placeholder="0.00" oninput="updateTenderUI()" />
+            </div>
+            <div id="splitOtherWrap" style="display:none;">
+              <label>Mobile / Card Portion (M)</label>
+              <input id="splitOtherAmt" type="number" step="0.01" min="0" placeholder="0.00" oninput="updateTenderUI()" />
+            </div>
+          </div>
+          <div id="changeLine" class="change-line" style="display:none;">
+            <span id="changeLabel">Change Due</span>
+            <span id="changeValue">M0.00</span>
+          </div>
+        </div>
+
+        <label class="toggle-row" style="margin-bottom:12px;">
+          <input type="checkbox" id="printReceiptToggle" onchange="savePrintPref()" />
+          Print receipt after sale (uncheck for paperless / WhatsApp)
+        </label>
+        <button class="btn" onclick="completeSale()">Complete Sale (FEFO Deduct)</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-stock" class="tab">
+    <div class="card">
+      <h2>Add Incoming Batch (Manual Expiry Date)</h2>
+      <div class="form-row">
+        <div>
+          <label>Barcode (Scan or Type)</label>
+          <div class="scan-row" style="margin-bottom:0;">
+            <input id="inBarcode" placeholder="e.g. 6001234567890" />
+            <button class="btn btn-sm btn-outline" onclick="openScanner('stock')">Scan</button>
+          </div>
+        </div>
+        <div>
+          <label>Product Name</label>
+          <input id="inName" placeholder="e.g. Clover Milk 1L" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Selling Price (M) — VAT-inclusive if registered</label>
+          <input id="inPrice" type="number" step="0.01" placeholder="24.50" />
+        </div>
+        <div>
+          <label>Quantity Received</label>
+          <input id="inQty" type="number" min="1" placeholder="20" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Expiry Date (Manual Input)</label>
+          <input id="inExpiry" type="date" />
+        </div>
+        <div>
+          <label>Tax / VAT Category (Manager-only custom)</label>
+          <input id="inTax" list="taxPresets" placeholder="e.g. VAT 15%, Exempt, Tourism 5%" />
+          <datalist id="taxPresets">
+            <option value="standard_15">Standard VAT (15%)</option>
+            <option value="reduced_10">Reduced Rate (10%)</option>
+            <option value="zero_0">Zero-Rated (0%)</option>
+            <option value="exempt">Exempt (No VAT)</option>
+          </datalist>
+          <small id="inTaxLockNote" style="display:block;color:var(--muted);margin-top:3px;"></small>
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Avg. Daily Sales (optional)</label>
+          <input id="inRate" type="number" step="0.1" placeholder="Auto-updates from POS" />
+        </div>
+        <div></div>
+      </div>
+      <button class="btn" onclick="addBatch()">Save Batch to Inventory</button>
+    </div>
+
+    <div class="card">
+      <h2>Current Batches (Oldest Expiry First)</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <button class="btn btn-sm btn-outline" onclick="exportBatchesCSV()">Export CSV (For Retailer)</button>
+        <button class="btn btn-sm btn-outline" onclick="exportBatchesJSON()">Export Dispatch JSON</button>
+        <label class="btn btn-sm" style="margin:0;display:inline-block;">
+          Import Dispatch JSON
+          <input type="file" accept=".json" style="display:none;" onchange="importBatchesJSON(event)" />
+        </label>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Product</th><th>Tax</th><th>Expiry</th><th>Days Left</th><th>Qty</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="batchTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Stocktaking (Physical Batch Count)</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <button class="btn btn-sm" onclick="startStocktake()">Start New Stocktake</button>
+        <button class="btn btn-sm btn-outline" onclick="openAddFoundBatchModal()">+ Add Found Batch</button>
+        <button class="btn btn-sm btn-outline" onclick="exportStocktakeCSV()">Export Stocktake CSV</button>
+      </div>
+      <div id="stocktakeMeta" style="font-size:0.85rem;color:var(--muted);margin-bottom:10px;">No active stocktake.</div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Product</th><th>Expiry (Editable)</th><th>System</th><th>Counted</th><th>Variance</th><th>Edit</th></tr>
+          </thead>
+          <tbody id="stocktakeTable"></tbody>
+        </table>
+      </div>
+      <div id="stocktakeManagerActions" style="margin-top:12px;display:none;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm" onclick="finalizeStocktake(false)">Apply Variances (Manager)</button>
+        <button class="btn btn-sm btn-danger" onclick="finalizeStocktake(true)">Apply &amp; Log Shortages to Waste</button>
+      </div>
+      <div style="margin-top:14px;">
+        <h3 style="margin:0 0 8px;font-size:0.95rem;">Completed Stocktake History</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Started</th><th>Finalized</th><th>Counter</th><th>Approved By</th><th>Lines</th></tr>
+            </thead>
+            <tbody id="stocktakeHistoryTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-alerts" class="tab">
+    <div id="userMgmtCard" class="card" style="display:none;">
+      <h2>Staff &amp; Cashiers (Manager Only)</h2>
+      <div class="form-row">
+        <div>
+          <label>Full Name</label>
+          <input id="newUserName" placeholder="e.g. Thabo M." />
+        </div>
+        <div>
+          <label>Role</label>
+          <select id="newUserRole">
+            <option value="cashier">Cashier</option>
+            <option value="admin">Manager (Admin)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>PIN (4+ digits)</label>
+          <input id="newUserPin" type="password" inputmode="numeric" placeholder="e.g. 2580" />
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button class="btn" onclick="createStaffUser()">Add User</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Name</th><th>Role</th><th>Change PIN</th><th>Action</th></tr>
+          </thead>
+          <tbody id="usersTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Shop Tax &amp; Receipt Settings</h2>
+      <label class="toggle-row">
+        <input type="checkbox" id="vatRegisteredToggle" onchange="saveShopSettings()" />
+        VAT-Registered Shop (show VAT breakdown on cart &amp; receipts)
+      </label>
+      <div class="form-row">
+        <div>
+          <label>TIN / VAT Registration Number (optional)</label>
+          <input id="shopTinInput" placeholder="e.g. 200123456-7" onchange="saveShopSettings()" />
+        </div>
+        <div>
+          <label>Receipt Header Note (optional)</label>
+          <input id="shopNoteInput" placeholder="e.g. Thank you for shopping!" onchange="saveShopSettings()" />
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:8px;">
+        <div>
+          <label>Manager / Owner Report Email (optional)</label>
+          <input id="shopEmailInput" type="email" placeholder="e.g. manager@shop.co.ls" onchange="saveShopSettings()" />
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <label class="toggle-row" style="margin:0;">
+            <input type="checkbox" id="autoReportToggle" onchange="saveShopSettings()" />
+            Auto-prepare Z-Report on shift close / switch user
+          </label>
+        </div>
+      </div>
+      <p style="font-size:0.78rem;color:var(--muted);margin:6px 0 0;">
+        Internal POS receipt &amp; VAT summary only. Browser-only pilot mode cannot send emails silently in the background; Email Report opens your mail app with the report pre-filled.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Shift Closeout / Z-Report</h2>
+      <div class="form-row">
+        <div>
+          <label>Opening Cash Float (M) — Manager Set</label>
+          <div style="display:flex;gap:6px;">
+            <input id="zOpeningFloat" type="number" step="0.01" min="0" value="0.00" oninput="renderZReport()" />
+            <button id="saveFloatBtn" class="btn btn-sm btn-outline" onclick="saveManagerOpeningFloat()">Save Float</button>
+          </div>
+          <small id="floatSetMeta" style="display:block;color:var(--muted);margin-top:4px;"></small>
+        </div>
+        <div>
+          <label>Cash Used / Paid Out During Shift (M) — Cashier</label>
+          <input id="zCashUsed" type="number" step="0.01" min="0" value="0.00" placeholder="0.00" oninput="saveCashUpInputs()" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Float Top-Up (M) — Manager Add Change</label>
+          <div style="display:flex;gap:6px;">
+            <input id="zFloatTopUp" type="number" step="0.01" min="0" value="0.00" placeholder="0.00" />
+            <button id="saveTopUpBtn" class="btn btn-sm btn-outline" onclick="saveManagerTopUp()">Add Top-Up</button>
+          </div>
+          <small id="topUpMeta" style="display:block;color:var(--muted);margin-top:4px;"></small>
+        </div>
+        <div>
+          <label>Safe Drop / Mid-Shift Pickup (M) — Manager</label>
+          <div style="display:flex;gap:6px;">
+            <input id="zSafeDrop" type="number" step="0.01" min="0" value="0.00" placeholder="0.00" />
+            <button id="saveSafeDropBtn" class="btn btn-sm btn-outline" onclick="saveManagerSafeDrop()">Log Drop</button>
+          </div>
+          <small id="safeDropMeta" style="display:block;color:var(--muted);margin-top:4px;"></small>
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Actual Counted Cash in Drawer (M) — Cashier Cash-Up</label>
+          <input id="zCountedCash" type="number" step="0.01" min="0" placeholder="Enter counted cash" oninput="saveCashUpInputs()" />
+        </div>
+        <div>
+          <label>Cash-Up Note (required if variance &ne; 0)</label>
+          <input id="zCashNote" placeholder="e.g. Paid water / petty cash / variance reason" oninput="saveCashUpInputs()" />
+        </div>
+      </div>
+      <label class="toggle-row" style="margin-top:4px;">
+        <input type="checkbox" id="autoBackupOnCloseToggle" checked />
+        Download Full Shop Backup JSON automatically when closing shift
+      </label>
+      <div id="zReportBox" class="receipt-paper" style="margin-top:8px;"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm btn-outline" onclick="printZReport()">Print / Save PDF Z-Report</button>
+        <button class="btn btn-sm btn-wa" onclick="shareZReportWhatsApp()">WhatsApp Z-Report</button>
+        <button class="btn btn-sm btn-outline" onclick="emailZReport()">Email Z-Report</button>
+        <button class="btn btn-sm" onclick="closeAndArchiveShift()">Close &amp; Archive Shift (Manager)</button>
+      </div>
+      <div style="margin-top:12px;">
+        <h3 style="margin:0 0 6px;font-size:0.92rem;">Archived Z-Reports</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Closed At</th><th>Sales</th><th>Cash</th><th>Expected</th><th>Variance</th></tr>
+            </thead>
+            <tbody id="zHistoryTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Audit Log (Edits, Overrides &amp; Stocktakes)</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Time</th><th>User</th><th>Action</th><th>Details</th></tr>
+          </thead>
+          <tbody id="auditTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Shift Sales &amp; Tender Summary</h2>
+      <div id="shiftStats" class="shift-grid"></div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Receipt</th><th>Time</th><th>Cashier</th><th>Tender</th><th>Total</th><th>Status</th><th>Action</th></tr>
+          </thead>
+          <tbody id="salesTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Expiry Alerts &amp; Discount Recommendations</h2>
+      <button class="btn btn-wa" style="margin-bottom:12px;" onclick="sendWhatsAppDigest()">
+        Send Daily Alert to WhatsApp
+      </button>
+      <div id="alertsList"></div>
+    </div>
+
+    <div class="card">
+      <h2>Waste / Shrinkage Log</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Product</th><th>Expiry</th><th>Qty Pulled</th><th>Reason</th></tr>
+          </thead>
+          <tbody id="wasteTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="adminControlsCard" class="card" style="display:none;">
+      <h2>Manager / Demo Controls</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm btn-outline" onclick="exportFullBackupJSON()">Export Full Shop Backup JSON</button>
+        <label class="btn btn-sm btn-outline" style="margin:0;display:inline-block;">
+          Import Full Backup JSON
+          <input type="file" accept=".json" style="display:none;" onchange="importFullBackupJSON(event)" />
+        </label>
+        <button class="btn btn-sm btn-danger" onclick="resetCurrentShop()">Reset This Shop's Demo Data</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="loginModal" class="modal-bg open">
+  <div class="modal">
+    <h3>ExpiryPOS Staff Login</h3>
+    <div style="margin-bottom:10px;">
+      <label>Staff Member</label>
+      <select id="loginUserSelect"></select>
+    </div>
+    <div style="margin-bottom:12px;">
+      <label>PIN</label>
+      <input id="loginPinInput" type="password" inputmode="numeric" placeholder="Enter PIN (Manager: 1234, Cashier 1: 0000)" onkeydown="if(event.key==='Enter')submitLogin()" />
+    </div>
+    <button class="btn" onclick="submitLogin()">Sign In</button>
+  </div>
+</div>
+
+<div id="editBatchModal" class="modal-bg">
+  <div class="modal">
+    <h3 id="editBatchTitle">Edit Batch &amp; Product Details</h3>
+    <input type="hidden" id="editBatchId" />
+    <input type="hidden" id="editProductId" />
+    <div style="margin-bottom:10px;">
+      <label>Product Name (Manager only — updates across batches &amp; receipts)</label>
+      <input id="editProdName" />
+    </div>
+    <div class="form-row">
+      <div>
+        <label>Selling Price (M) (Manager only)</label>
+        <input id="editProdPrice" type="number" step="0.01" />
+      </div>
+      <div>
+        <label>Tax Category (Manager only — open-ended)</label>
+        <input id="editProdTax" list="taxPresets" placeholder="e.g. VAT 15%, Export 0%, Levy 2%" />
+      </div>
+    </div>
+    <div class="form-row">
+      <div>
+        <label>Expiry Date</label>
+        <input id="editBatchExpiry" type="date" />
+      </div>
+      <div>
+        <label>Quantity in Batch</label>
+        <input id="editBatchQty" type="number" min="0" />
+      </div>
+    </div>
+    <div style="margin-bottom:12px;">
+      <label>Reason for Edit (audit note)</label>
+      <input id="editReason" placeholder="e.g. Stocktake discrepancy / label correction" />
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn" onclick="saveBatchEdit()">Save Changes</button>
+      <button class="btn btn-danger" onclick="closeEditBatchModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="scanModal" class="modal-bg">
+  <div class="modal">
+    <h3 id="scanTitle">Scan Barcode</h3>
+    <div id="scanner-box"></div>
+    <button class="btn btn-danger" onclick="closeScanner()">Cancel</button>
+  </div>
+</div>
+
+<div id="receiptModal" class="modal-bg">
+  <div class="modal">
+    <h3>Sale Complete — Receipt</h3>
+    <div id="receiptPreview" class="receipt-paper"></div>
+    <div class="receipt-actions">
+      <button class="btn btn-outline" onclick="printLastReceipt()">Print / Save PDF</button>
+      <button class="btn btn-wa" onclick="shareReceiptWhatsApp()">WhatsApp Receipt</button>
+    </div>
+    <button class="btn btn-outline" style="margin-bottom:8px;" onclick="emailLastReceipt()">Email Receipt</button>
+    <button class="btn" onclick="closeReceiptModal()">Done (No Print)</button>
+  </div>
+</div>
+
+<div id="printReceiptArea"></div>
+<div id="toast" class="toast"></div>
+
+<script>
+  const LEKUKA_BRIDGE_URL = 'http://localhost:3845';
+  const STORE_KEY = 'expirypos_v5_cloud_cache';
+  const SESSION_KEY = 'expirypos_active_user_v1';
+  const WEDGE_PREF_KEY = 'expirypos_wedge_enabled';
+  const PRINT_PREF_KEY = 'expirypos_print_default';
+  const TAX_META = {
+    standard_15: { label: 'VAT 15%', short: '15%', rate: 0.15 },
+    reduced_10:  { label: 'VAT 10%', short: '10%', rate: 0.10 },
+    zero_0:      { label: 'Zero 0%', short: '0%',  rate: 0.00 },
+    exempt:      { label: 'Exempt',  short: 'EX',  rate: 0.00 }
+  };
+  const TENDER_LABELS = {
+    cash: 'Cash',
+    mpesa: 'M-Pesa',
+    ecocash: 'EcoCash',
+    card: 'Card / EFT',
+    split: 'Split (Cash + Mobile/Card)'
+  };
+
+  let html5Qr = null;
+  let scanMode = 'pos';
+  let wedgeBuffer = '';
+  let wedgeLastTime = 0;
+  let lastReceipt = null;
+  let currentUser = null;
+
+  function defaultUsers() {
+    return [
+      { id: 'u_mgr', name: 'Manager', role: 'admin', pin: '1234' },
+      { id: 'u_csh1', name: 'Cashier 1', role: 'cashier', pin: '0000' }
+    ];
+  }
+
+  function daysFromToday(offset) {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return d.toISOString().split('T')[0];
+  }
+
+  function daysLeft(dateStr) {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const exp = new Date(dateStr + 'T00:00:00');
+    return Math.round((exp - today) / 86400000);
+  }
+
+  function sampleShopData() {
+    return {
+      products: [
+        { id: 'p1', barcode: '6001299000111', name: 'Clover Milk 1L', price: 24.50, taxClass: 'zero_0', soldHistory: 18, daysTracked: 6 },
+        { id: 'p2', barcode: '6009876543210', name: 'Danone Yogurt 500g', price: 19.00, taxClass: 'standard_15', soldHistory: 10, daysTracked: 5 },
+        { id: 'p3', barcode: '6005555123456', name: 'Brown Bread 700g', price: 16.00, taxClass: 'zero_0', soldHistory: 28, daysTracked: 7 }
+      ],
+      batches: [
+        { id: 'b1', productId: 'p1', expiry: daysFromToday(-1), qty: 3 },
+        { id: 'b2', productId: 'p1', expiry: daysFromToday(4), qty: 15 },
+        { id: 'b3', productId: 'p2', expiry: daysFromToday(3), qty: 12 },
+        { id: 'b4', productId: 'p3', expiry: daysFromToday(6), qty: 10 }
+      ],
+      waste: [],
+      sales: [],
+      stocktakes: [],
+      users: defaultUsers(),
+      settings: { vatRegistered: true, tin: '', note: 'Thank you for shopping!' }
+    };
+  }
+
+  let db = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    } catch (_) {
+      return null;
+    }
+  })() || {
+    activeShopId: 'shop1',
+    shops: [
+      { id: 'shop1', name: 'Demo Mini-Market (Butha-Buthe)', data: sampleShopData() },
+      { id: 'shop2', name: 'Demo Wholesaler', data: { products: [], batches: [], waste: [], sales: [], stocktakes: [], users: defaultUsers(), settings: { vatRegistered: false, tin: '', note: '' } } }
+    ]
+  };
+  let cart = {};
+
+  function isAdmin() {
+    return !!(currentUser && currentUser.role === 'admin');
+  }
+
+  function getShop() {
+    if (!db || !Array.isArray(db.shops) || !db.shops.length) {
+      db = {
+        activeShopId: 'shop1',
+        shops: [{ id: 'shop1', name: 'Demo Mini-Market (Butha-Buthe)', data: sampleShopData() }]
+      };
+    }
+    const shop = db.shops.find(s => s.id === db.activeShopId) || db.shops[0];
+    shop.data = shop.data || {};
+    shop.data.products = shop.data.products || [];
+    shop.data.batches = shop.data.batches || [];
+    shop.data.waste = shop.data.waste || [];
+    shop.data.sales = shop.data.sales || [];
+    shop.data.stocktakes = shop.data.stocktakes || [];
+    shop.data.users = Array.isArray(shop.data.users) && shop.data.users.length ? shop.data.users : defaultUsers();
+    shop.data.settings = shop.data.settings || { vatRegistered: false, tin: '', note: 'Thank you!' };
+    return shop;
+  }
+
+  function saveLocal() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(db));
+    } catch (_) {}
+  }
+
+  function mapBridgeCategory(taxClass) {
+    const raw = String(taxClass || '').toLowerCase();
+    if (raw.includes('plastic') || raw.includes('levy')) return 'PLASTIC_LEVY';
+    if (raw.includes('exempt')) return 'EXEMPT';
+    if (raw.includes('zero') || raw.includes('0%')) return 'ZERO_0';
+    if (raw.includes('10')) return 'REDUCED_10';
+    return 'VAT_15';
+  }
+
+  async function submitReceiptToBridge(shopId, receipt) {
+    const payload = {
+      shopId,
+      posReceiptId: receipt.id,
+      cashierName: receipt.cashierName,
+      tenderMethod: receipt.tender && receipt.tender.method,
+      items: (receipt.totals.lines || []).map(l => {
+        const prod = (getShop().data.products || []).find(p => p.id === l.productId);
+        return {
+          name: l.name,
+          quantity: l.qty,
+          unitPriceCents: Math.round(Number(l.unitPrice || 0) * 100),
+          category: mapBridgeCategory(prod && prod.taxClass)
+        };
+      })
+    };
+
+    try {
+      const res = await fetch(`${LEKUKA_BRIDGE_URL}/api/receipts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true
+      });
+      if (!res.ok) return { ok: false, status: res.status };
+      const data = await res.json();
+      return { ok: !!data.ok, data };
+    } catch (_) {
+      return { ok: false, offline: true };
+    }
+  }
+
+  async function syncPlasticRestockToBridge(taxClass, qty) {
+    const delta = Number(qty || 0);
+    if (!delta || mapBridgeCategory(taxClass) !== 'PLASTIC_LEVY') return;
+
+    try {
+      await fetch(`${LEKUKA_BRIDGE_URL}/api/plastic-stock/adjust`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          delta: Math.round(delta),
+          reason: 'restock'
+        }),
+        keepalive: true
+      });
+    } catch (_) {
+      // Keep restock working even if the bridge is offline
+    }
+  }
+
+  function updateHeaderUserUI() {
+    const pill = document.getElementById('activeUserPill');
+    const newShopBtn = document.getElementById('newShopBtn');
+    if (pill) {
+      pill.textContent = currentUser
+        ? `${currentUser.name} (${currentUser.role === 'admin' ? 'Manager' : 'Cashier'})`
+        : 'Signed out';
+    }
+    if (newShopBtn) {
+      newShopBtn.style.display = isAdmin() ? 'inline-block' : 'none';
+    }
+  }
+
+  function openLoginModal() {
+    const shop = getShop();
+    const sel = document.getElementById('loginUserSelect');
+    sel.innerHTML = shop.data.users.map(u =>
+      `<option value="${u.id}">${u.name} (${u.role === 'admin' ? 'Manager' : 'Cashier'})</option>`
+    ).join('');
+    document.getElementById('loginPinInput').value = '';
+    document.getElementById('loginModal').classList.add('open');
+    updateHeaderUserUI();
+  }
+
+  function submitLogin() {
+    const shop = getShop();
+    const uid = document.getElementById('loginUserSelect').value;
+    const pin = document.getElementById('loginPinInput').value.trim();
+    const user = shop.data.users.find(u => u.id === uid && String(u.pin) === pin);
+    if (!user) return toast('Invalid PIN.');
+    currentUser = { id: user.id, name: user.name, role: user.role };
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+    document.getElementById('loginModal').classList.remove('open');
+    render();
+    toast('Signed in as ' + user.name);
+  }
+
+  function logoutUser() {
+    const shop = getShop();
+    if (currentUser && shop.data.settings && shop.data.settings.autoReport && (shop.data.sales || []).length) {
+      const z = computeZReportData();
+      shop.data.zReports = shop.data.zReports || [];
+      shop.data.zReports.unshift(z);
+      logAudit('Auto Z-Report', `Prepared on switch from ${currentUser.name} (M${z.gross.toFixed(2)})`);
+      saveLocal();
+    }
+    currentUser = null;
+    sessionStorage.removeItem(SESSION_KEY);
+    openLoginModal();
+  }
+
+  function restoreSession() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+      if (!saved) return openLoginModal();
+      const shop = getShop();
+      const found = shop.data.users.find(u => u.id === saved.id && u.role === saved.role);
+      if (!found) return openLoginModal();
+      currentUser = { id: found.id, name: found.name, role: found.role };
+      document.getElementById('loginModal').classList.remove('open');
+      updateHeaderUserUI();
+    } catch (_) {
+      openLoginModal();
+    }
+  }
+
+  function createStaffUser() {
+    if (!isAdmin()) return toast('Manager login required.');
+    const name = document.getElementById('newUserName').value.trim();
+    const role = document.getElementById('newUserRole').value;
+    const pin = document.getElementById('newUserPin').value.trim();
+    if (!name || pin.length < 4) return toast('Enter a name and at least 4-digit PIN.');
+    const shop = getShop();
+    shop.data.users.push({ id: 'u_' + Date.now(), name, role, pin });
+    document.getElementById('newUserName').value = '';
+    document.getElementById('newUserPin').value = '';
+    saveLocal();
+    renderUsersTable();
+    renderZReport();
+    renderZHistory();
+    renderAuditLog();
+    logAudit('User Added', `${name} (${role})`); saveLocal(); renderAuditLog(); toast('Added user: ' + name);
+  }
+
+  function updateStaffPin(userId) {
+    if (!isAdmin()) return toast('Manager login required.');
+    const inp = document.getElementById('pin_' + userId);
+    const newPin = inp ? inp.value.trim() : '';
+    if (newPin.length < 4) return toast('Enter at least 4 digits for the new PIN.');
+    const shop = getShop();
+    const target = shop.data.users.find(u => u.id === userId);
+    if (!target) return;
+    target.pin = newPin;
+    inp.value = '';
+    saveLocal();
+    logAudit('PIN Changed', `Updated PIN for ${target.name} (${target.role})`);
+    saveLocal();
+    renderAuditLog();
+    toast('PIN updated for ' + target.name);
+  }
+
+  function deleteStaffUser(userId) {
+    if (!isAdmin()) return toast('Manager login required.');
+    if (currentUser && currentUser.id === userId) return toast('You cannot delete your active session.');
+    const shop = getShop();
+    const target = shop.data.users.find(u => u.id === userId);
+    if (!target) return;
+    const adminCount = shop.data.users.filter(u => u.role === 'admin').length;
+    if (target.role === 'admin' && adminCount <= 1) return toast('Keep at least one manager account.');
+    shop.data.users = shop.data.users.filter(u => u.id !== userId);
+    saveLocal();
+    renderUsersTable();
+    renderZReport();
+    renderZHistory();
+    renderAuditLog();
+    logAudit('User Deleted', `${target.name} (${target.role})`); saveLocal(); renderAuditLog(); toast('Deleted user: ' + target.name);
+  }
+
+  function renderUsersTable() {
+    const admin = isAdmin();
+    const userCard = document.getElementById('userMgmtCard');
+    const adminCard = document.getElementById('adminControlsCard');
+    if (userCard) userCard.style.display = admin ? 'block' : 'none';
+    if (adminCard) adminCard.style.display = admin ? 'block' : 'none';
+    if (!admin) return;
+    const users = getShop().data.users;
+    document.getElementById('usersTable').innerHTML = users.map(u => `
+      <tr>
+        <td>${u.name}</td>
+        <td>${u.role === 'admin' ? 'Manager (Admin)' : 'Cashier'}</td>
+        <td style="white-space:nowrap;">
+          <input id="pin_${u.id}" type="password" inputmode="numeric" placeholder="New 4+ PIN" style="width:105px;padding:5px 7px;font-size:0.82rem;" />
+          <button class="btn btn-sm btn-outline" onclick="updateStaffPin('${u.id}')">Set PIN</button>
+        </td>
+        <td><button class="btn btn-sm btn-danger" onclick="deleteStaffUser('${u.id}')">Delete</button></td>
+      </tr>
+    `).join('');
+  }
+
+  function saveScannerPref() {
+    const el = document.getElementById('wedgeToggle');
+    if (el) localStorage.setItem(WEDGE_PREF_KEY, el.checked ? '1' : '0');
+  }
+
+  function loadScannerPref() {
+    const el = document.getElementById('wedgeToggle');
+    const saved = localStorage.getItem(WEDGE_PREF_KEY);
+    if (el && saved !== null) el.checked = saved === '1';
+  }
+
+  function savePrintPref() {
+    const el = document.getElementById('printReceiptToggle');
+    if (el) localStorage.setItem(PRINT_PREF_KEY, el.checked ? '1' : '0');
+  }
+
+  function loadPrintPref() {
+    const el = document.getElementById('printReceiptToggle');
+    const saved = localStorage.getItem(PRINT_PREF_KEY);
+    if (el && saved !== null) el.checked = saved === '1';
+  }
+
+  function saveShopSettings() {
+    const shop = getShop();
+    const prev = shop.data.settings || {};
+    shop.data.settings = {
+      vatRegistered: document.getElementById('vatRegisteredToggle').checked,
+      tin: document.getElementById('shopTinInput').value.trim(),
+      note: document.getElementById('shopNoteInput').value.trim(),
+      reportEmail: (document.getElementById('shopEmailInput') || {}).value ? document.getElementById('shopEmailInput').value.trim() : (prev.reportEmail || ''),
+      autoReport: !!(document.getElementById('autoReportToggle') && document.getElementById('autoReportToggle').checked)
+    };
+    saveLocal();
+    renderCart();
+  }
+
+  function getTaxMeta(taxClass) {
+    const raw = String(taxClass || '').trim();
+    if (!raw) return TAX_META.standard_15;
+    if (TAX_META[raw]) return TAX_META[raw];
+    const lower = raw.toLowerCase();
+    if (lower.includes('exempt')) return { label: raw, short: raw.slice(0, 10), rate: 0 };
+    if (lower.includes('zero')) return { label: raw, short: '0%', rate: 0 };
+    const pctMatch = raw.match(/(\d+(?:\.\d+)?)\s*%/);
+    if (pctMatch) {
+      const pct = parseFloat(pctMatch[1]);
+      return { label: raw, short: pct + '%', rate: pct / 100 };
+    }
+    return { label: raw, short: raw.slice(0, 12), rate: 0 };
+  }
+
+  function computeCartTotals(cartMap, data, vatRegistered) {
+    let grossTotal = 0;
+    let totalVat = 0;
+    const byRate = {};
+    const lines = [];
+
+    Object.keys(cartMap).forEach(pid => {
+      const p = (data.products || []).find(x => x.id === pid);
+      if (!p) return;
+      const qty = cartMap[pid];
+      const lineGross = Number(p.price || 0) * qty;
+      const meta = getTaxMeta(p.taxClass);
+      const lineVat = vatRegistered && meta.rate > 0
+        ? lineGross - (lineGross / (1 + meta.rate))
+        : 0;
+      const lineNet = lineGross - lineVat;
+
+      grossTotal += lineGross;
+      totalVat += lineVat;
+      if (vatRegistered && meta.rate > 0) {
+        byRate[meta.short] = (byRate[meta.short] || 0) + lineVat;
+      }
+      lines.push({
+        productId: p.id,
+        name: p.name,
+        qty,
+        unitPrice: Number(p.price || 0),
+        lineGross,
+        lineNet,
+        lineVat,
+        taxShort: meta.short
+      });
+    });
+
+    return { lines, grossTotal, totalVat, subtotalExcl: grossTotal - totalVat, byRate };
+  }
+
+  function getTenderState(grossTotal) {
+    const method = document.getElementById('tenderMethod').value;
+    const ref = document.getElementById('tenderRef').value.trim();
+    const cashTendered = parseFloat(document.getElementById('cashTendered').value);
+    const splitOther = parseFloat(document.getElementById('splitOtherAmt').value);
+
+    const cashVal = isNaN(cashTendered) ? 0 : Math.max(0, cashTendered);
+    const otherVal = isNaN(splitOther) ? 0 : Math.max(0, splitOther);
+
+    if (method === 'cash') {
+      const changeDue = cashVal - grossTotal;
+      return { method, label: TENDER_LABELS[method], ref, cashTendered: cashVal, splitOther: 0, changeDue, valid: grossTotal === 0 || cashVal >= grossTotal };
+    }
+    if (method === 'split') {
+      const paid = cashVal + otherVal;
+      const changeDue = Math.max(0, cashVal - Math.max(0, grossTotal - otherVal));
+      return { method, label: TENDER_LABELS[method], ref, cashTendered: cashVal, splitOther: otherVal, changeDue, valid: grossTotal === 0 || paid >= grossTotal - 0.005 };
+    }
+    return { method, label: TENDER_LABELS[method], ref, cashTendered: 0, splitOther: 0, changeDue: 0, valid: true };
+  }
+
+  function updateTenderUI() {
+    const data = getShop().data;
+    const vatRegistered = !!(data.settings && data.settings.vatRegistered);
+    const totals = computeCartTotals(cart, data, vatRegistered);
+    const method = document.getElementById('tenderMethod').value;
+    const cashWrap = document.getElementById('cashFieldsWrap');
+    const splitOtherWrap = document.getElementById('splitOtherWrap');
+    const changeLine = document.getElementById('changeLine');
+
+    if (method === 'cash') {
+      cashWrap.style.display = 'grid';
+      splitOtherWrap.style.display = 'none';
+      changeLine.style.display = totals.grossTotal > 0 ? 'flex' : 'none';
+    } else if (method === 'split') {
+      cashWrap.style.display = 'grid';
+      splitOtherWrap.style.display = 'block';
+      changeLine.style.display = totals.grossTotal > 0 ? 'flex' : 'none';
+    } else {
+      cashWrap.style.display = 'none';
+      splitOtherWrap.style.display = 'none';
+      changeLine.style.display = 'none';
+    }
+
+    const t = getTenderState(totals.grossTotal);
+    const changeLabel = document.getElementById('changeLabel');
+    const changeValue = document.getElementById('changeValue');
+    if (method === 'cash') {
+      if (t.changeDue < 0) {
+        changeLabel.textContent = 'Shortfall';
+        changeValue.textContent = 'M' + Math.abs(t.changeDue).toFixed(2);
+        changeLine.className = 'change-line change-short';
+      } else {
+        changeLabel.textContent = 'Change Due';
+        changeValue.textContent = 'M' + t.changeDue.toFixed(2);
+        changeLine.className = 'change-line change-ok';
+      }
+    } else if (method === 'split') {
+      const paid = t.cashTendered + t.splitOther;
+      const diff = paid - totals.grossTotal;
+      if (diff < -0.005) {
+        changeLabel.textContent = 'Remaining Balance';
+        changeValue.textContent = 'M' + Math.abs(diff).toFixed(2);
+        changeLine.className = 'change-line change-short';
+      } else {
+        changeLabel.textContent = 'Cash Change';
+        changeValue.textContent = 'M' + t.changeDue.toFixed(2);
+        changeLine.className = 'change-line change-ok';
+      }
+    }
+  }
+
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg; el.style.display = 'block';
+    setTimeout(() => { el.style.display = 'none'; }, 2800);
+  }
+
+  function switchShop(id) {
+    db.activeShopId = id;
+    cart = {};
+    saveLocal();
+    restoreSession();
+    render();
+    toast('Switched to ' + getShop().name);
+  }
+
+  function addNewShop() {
+    if (!isAdmin()) return toast('Manager login required.');
+    const name = prompt('Enter new shop / client name:');
+    if (!name || !name.trim()) return;
+    const id = 'shop_' + Date.now();
+    const newShop = {
+      id,
+      name: name.trim(),
+      data: { products: [], batches: [], waste: [], sales: [], stocktakes: [], users: defaultUsers(), settings: { vatRegistered: false, tin: '', note: 'Thank you!' } }
+    };
+    db.shops.push(newShop);
+    db.activeShopId = id;
+    cart = {};
+    saveLocal();
+    render();
+    toast('Created shop: ' + name.trim());
+  }
+
+  function showTab(name, btn) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    btn.classList.add('active');
+    render();
+  }
+
+  function openScanner(mode) {
+    scanMode = mode;
+    document.getElementById('scanTitle').textContent =
+      mode === 'pos' ? 'Scan Product to Add to Cart' : 'Scan Incoming Product Barcode';
+    document.getElementById('scanModal').classList.add('open');
+
+    if (typeof Html5Qrcode === 'undefined') {
+      toast('Scanner library loading — check internet connection.');
+      return;
+    }
+    html5Qr = new Html5Qrcode('scanner-box');
+    html5Qr.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 250, height: 150 } },
+      (decodedText) => {
+        closeScanner();
+        onBarcodeScanned(decodedText.trim(), scanMode);
+      },
+      () => {}
+    ).catch(() => {
+      toast('Camera needs HTTPS.');
+      closeScanner();
+    });
+  }
+
+  function closeScanner() {
+    document.getElementById('scanModal').classList.remove('open');
+    if (html5Qr) {
+      html5Qr.stop().catch(() => {}).finally(() => {
+        html5Qr.clear();
+        html5Qr = null;
+      });
+    }
+  }
+
+  function onBarcodeScanned(code, modeOverride) {
+    if (!currentUser) return openLoginModal();
+    const activeMode = modeOverride || (document.getElementById('tab-stock').classList.contains('active') ? 'stock' : 'pos');
+    const data = getShop().data;
+    if (activeMode === 'pos') {
+      const p = data.products.find(x => x.barcode === code);
+      if (p) { addToCart(p.id); toast('Added: ' + p.name); }
+      else toast('New barcode ' + code + ' — add it in Stock & Expiry!');
+    } else {
+      document.getElementById('inBarcode').value = code;
+      const existing = data.products.find(x => x.barcode === code);
+      if (existing) {
+        document.getElementById('inName').value = existing.name;
+        document.getElementById('inPrice').value = existing.price;
+        document.getElementById('inTax').value = existing.taxClass || 'standard_15';
+        toast('Recognized ' + existing.name + ' — enter Qty & Expiry Date.');
+      } else {
+        toast('Scanned ' + code + ' — fill Name, Price, Qty & Expiry Date.');
+      }
+    }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    const toggle = document.getElementById('wedgeToggle');
+    if (toggle && !toggle.checked) return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const now = Date.now();
+    if (now - wedgeLastTime > 120) wedgeBuffer = '';
+    wedgeLastTime = now;
+    if (e.key === 'Enter') {
+      if (wedgeBuffer.length >= 4) {
+        e.preventDefault();
+        const code = wedgeBuffer.trim();
+        wedgeBuffer = '';
+        onBarcodeScanned(code);
+      } else wedgeBuffer = '';
+    } else if (e.key.length === 1) wedgeBuffer += e.key;
+  });
+
+  function totalStock(pid) {
+    return (getShop().data.batches || []).filter(b => b.productId === pid && b.qty > 0).reduce((s, b) => s + b.qty, 0);
+  }
+  function dailyRate(p) {
+    return Math.max(0.5, +((p.soldHistory || 0) / Math.max(1, p.daysTracked || 7)).toFixed(1));
+  }
+
+  function handleQuickScan(e) {
+    if (e.key !== 'Enter') return;
+    const q = e.target.value.trim().toLowerCase();
+    const p = getShop().data.products.find(x => x.barcode.toLowerCase() === q || x.name.toLowerCase().includes(q));
+    if (p) { addToCart(p.id); e.target.value = ''; }
+    else toast('Product not found — add it in Stock & Expiry.');
+  }
+
+  function addToCart(pid) {
+    const avail = totalStock(pid);
+    const inCart = cart[pid] || 0;
+    if (inCart >= avail) return toast('No more stock available');
+    cart[pid] = inCart + 1;
+    renderCart();
+  }
+
+  function removeFromCart(pid) {
+    if (!cart[pid]) return;
+    cart[pid]--;
+    if (cart[pid] <= 0) delete cart[pid];
+    renderCart();
+  }
+
+  function buildReceiptHtml(r) {
+    const itemsHtml = r.totals.lines.map(l => `
+      <div class="rrow">
+        <span>${l.name} (${l.qty}x${l.unitPrice.toFixed(2)})${r.vatRegistered ? ' [' + l.taxShort + ']' : ''}</span>
+        <span>M${l.lineGross.toFixed(2)}</span>
+      </div>
+    `).join('');
+
+    const vatRows = r.vatRegistered
+      ? Object.keys(r.totals.byRate).map(k =>
+          `<div class="rrow"><span>VAT @ ${k}</span><span>M${r.totals.byRate[k].toFixed(2)}</span></div>`
+        ).join('') +
+        `<div class="rrow"><span>Total Excl. VAT</span><span>M${r.totals.subtotalExcl.toFixed(2)}</span></div>`
+      : '';
+
+    const tenderRows = [
+      `<div class="rrow"><span>Cashier</span><span>${r.cashierName || 'Staff'}</span></div>`,
+      `<div class="rrow"><span>Paid Via</span><span>${r.tender.label}</span></div>`,
+      r.tender.ref ? `<div class="rrow"><span>Ref #</span><span>${r.tender.ref}</span></div>` : '',
+      r.tender.method === 'cash' ? `<div class="rrow"><span>Cash Tendered</span><span>M${r.tender.cashTendered.toFixed(2)}</span></div>` : '',
+      r.tender.method === 'split'
+        ? `<div class="rrow"><span>Cash / Mobile-Card</span><span>M${r.tender.cashTendered.toFixed(2)} / M${r.tender.splitOther.toFixed(2)}</span></div>`
+        : '',
+      (r.tender.method === 'cash' || r.tender.method === 'split')
+        ? `<div class="rrow"><span>Change</span><span>M${r.tender.changeDue.toFixed(2)}</span></div>`
+        : ''
+    ].filter(Boolean).join('');
+
+    const fiscalLine = r.fiscal
+      ? `<div class="center" style="font-size:0.75em;opacity:0.85;">Lekuka #${r.fiscal.globalNo || '-'} (${r.fiscal.status || 'PENDING'})</div>`
+      : `<div class="center" style="font-size:0.75em;opacity:0.75;">ExpiryPOS Internal Receipt</div>`;
+
+    return `
+      <div class="center"><strong>${r.shopName}</strong></div>
+      ${r.tin ? `<div class="center">TIN/VAT: ${r.tin}</div>` : ''}
+      <div class="center">Receipt #${r.id}${r.voided ? ' [VOIDED]' : ''}</div>
+      <div class="center">${r.timestamp}</div>
+      <div class="hr"></div>
+      ${itemsHtml}
+      <div class="hr"></div>
+      ${vatRows}
+      <div class="rrow"><strong>TOTAL</strong><strong>M${r.totals.grossTotal.toFixed(2)}</strong></div>
+      <div class="hr"></div>
+      ${tenderRows}
+      <div class="hr"></div>
+      <div class="center">${r.note || 'Thank you!'}</div>
+      ${fiscalLine}
+    `;
+  }
+
+  function openReceiptModal(receipt) {
+    lastReceipt = receipt;
+    const html = buildReceiptHtml(receipt);
+    document.getElementById('receiptPreview').innerHTML = html;
+    document.getElementById('printReceiptArea').innerHTML = html;
+    document.getElementById('receiptModal').classList.add('open');
+  }
+
+  function closeReceiptModal() {
+    document.getElementById('receiptModal').classList.remove('open');
+  }
+
+  function printLastReceipt() {
+    if (!lastReceipt) return;
+    document.getElementById('printReceiptArea').innerHTML = buildReceiptHtml(lastReceipt);
+    window.print();
+  }
+
+  function shareReceiptWhatsApp() {
+    if (!lastReceipt) return;
+    const r = lastReceipt;
+    const lines = [
+      `*${r.shopName}*`,
+      r.tin ? `TIN/VAT: ${r.tin}` : '',
+      `Receipt #${r.id} (${r.timestamp})`,
+      `Cashier: ${r.cashierName || 'Staff'}`,
+      '----------------'
+    ].filter(Boolean);
+    r.totals.lines.forEach(l => {
+      lines.push(`${l.name} x${l.qty} — M${l.lineGross.toFixed(2)}${r.vatRegistered ? ' [' + l.taxShort + ']' : ''}`);
+    });
+    lines.push('----------------');
+    if (r.vatRegistered) {
+      lines.push(`Excl. VAT: M${r.totals.subtotalExcl.toFixed(2)}`);
+      lines.push(`Total VAT: M${r.totals.totalVat.toFixed(2)}`);
+    }
+    lines.push(`*TOTAL: M${r.totals.grossTotal.toFixed(2)}*`);
+    lines.push(`Tender: ${r.tender.label}${r.tender.ref ? ' (Ref: ' + r.tender.ref + ')' : ''}`);
+    if (r.tender.method === 'cash' || r.tender.method === 'split') lines.push(`Change: M${r.tender.changeDue.toFixed(2)}`);
+    if (r.note) lines.push(r.note);
+    window.open('https://wa.me/?text=' + encodeURIComponent(lines.join('\n')), '_blank');
+  }
+
+  async function completeSale() {
+    if (!currentUser) return openLoginModal();
+    const pids = Object.keys(cart);
+    if (!pids.length) return toast('Cart is empty');
+    const shop = getShop();
+    const data = shop.data;
+    const vatRegistered = !!(data.settings && data.settings.vatRegistered);
+    const totals = computeCartTotals(cart, data, vatRegistered);
+    const tender = getTenderState(totals.grossTotal);
+    if (!tender.valid) return toast('Tendered amount is less than the sale total.');
+
+    const expiredHits = [];
+    pids.forEach(pid => {
+      const oldest = data.batches.filter(b => b.productId === pid && b.qty > 0).sort((a, b) => a.expiry.localeCompare(b.expiry))[0];
+      if (oldest && daysLeft(oldest.expiry) <= 0) {
+        const p = data.products.find(x => x.id === pid);
+        expiredHits.push(`${p ? p.name : 'Item'} (expired ${oldest.expiry})`);
+      }
+    });
+    if (expiredHits.length) {
+      const pin = prompt(`BLOCKED — Expired batch detected:\n• ${expiredHits.join('\n• ')}\n\nEnter Manager PIN to override:`);
+      const mgr = data.users.find(u => u.role === 'admin' && String(u.pin) === String(pin || '').trim());
+      if (!mgr) return toast('Sale blocked — manager override required.');
+      logAudit('Expired Batch Override', `Approved by ${mgr.name} for: ${expiredHits.join(', ')}`);
+    }
+
+    const receipt = {
+      id: 'R' + String(Date.now()).slice(-6),
+      timestamp: new Date().toLocaleString(),
+      cashierId: currentUser.id,
+      cashierName: currentUser.name,
+      shopName: shop.name,
+      tin: (data.settings && data.settings.tin) || '',
+      note: (data.settings && data.settings.note) || 'Thank you!',
+      vatRegistered,
+      tender,
+      totals,
+      fiscal: null,
+      voided: false
+    };
+
+    pids.forEach(pid => {
+      let need = cart[pid];
+      const p = data.products.find(x => x.id === pid);
+      if (p) p.soldHistory += need;
+      const sorted = data.batches.filter(b => b.productId === pid && b.qty > 0).sort((a, b) => a.expiry.localeCompare(b.expiry));
+      for (const b of sorted) {
+        if (need <= 0) break;
+        const take = Math.min(b.qty, need);
+        b.qty -= take;
+        need -= take;
+      }
+    });
+
+    data.sales.unshift(receipt);
+    cart = {};
+    document.getElementById('tenderRef').value = '';
+    document.getElementById('cashTendered').value = '';
+    document.getElementById('splitOtherAmt').value = '';
+    saveLocal();
+    render();
+    openReceiptModal(receipt);
+
+    const bridgeResult = await submitReceiptToBridge(shop.id, receipt);
+    if (bridgeResult.ok && bridgeResult.data && bridgeResult.data.receipt) {
+      receipt.fiscal = bridgeResult.data.receipt;
+      saveLocal();
+      if (lastReceipt && lastReceipt.id === receipt.id) {
+        openReceiptModal(receipt);
+      }
+      toast('Sale completed & logged to Lekuka Bridge.');
+    } else {
+      toast('Sale completed (Bridge offline — saved locally).');
+    }
+
+    if (document.getElementById('printReceiptToggle').checked) setTimeout(() => printLastReceipt(), 250);
+  }
+
+  function voidSale(saleId) {
+    if (!isAdmin()) return toast('Manager login required to void sales.');
+    const shop = getShop();
+    const sale = (shop.data.sales || []).find(s => s.id === saleId);
+    if (!sale || sale.voided) return;
+    sale.voided = true;
+    const farExpiry = daysFromToday(30);
+    (sale.totals.lines || []).forEach(l => {
+      const p = shop.data.products.find(x => x.id === l.productId);
+      if (p) p.soldHistory = Math.max(0, (p.soldHistory || 0) - l.qty);
+      shop.data.batches.push({ id: 'b_void_' + Date.now() + '_' + Math.floor(Math.random() * 1000), productId: l.productId, expiry: farExpiry, qty: l.qty });
+    });
+    saveLocal();
+    render();
+    logAudit('Sale Voided', `Receipt #${sale.id} (M${Number(sale.totals.grossTotal || 0).toFixed(2)})`); saveLocal(); renderAuditLog(); toast(`Receipt #${sale.id} voided & stock restored.`);
+  }
+
+  function viewReceiptById(saleId) {
+    const sale = (getShop().data.sales || []).find(s => s.id === saleId);
+    if (sale) openReceiptModal(sale);
+  }
+
+  function addBatch() {
+    if (!currentUser) return openLoginModal();
+    const shop = getShop();
+    const data = shop.data;
+    const barcode = document.getElementById('inBarcode').value.trim();
+    const name = document.getElementById('inName').value.trim();
+    const price = parseFloat(document.getElementById('inPrice').value);
+    const qty = parseInt(document.getElementById('inQty').value, 10);
+    const expiry = document.getElementById('inExpiry').value;
+    const rawTaxInput = document.getElementById('inTax').value.trim();
+    let taxClass = 'standard_15';
+    if (rawTaxInput) {
+      const isPreset = !!TAX_META[rawTaxInput];
+      if (!isPreset && !isAdmin()) {
+        return toast('Only a Manager can set a custom tax category.');
+      }
+      taxClass = rawTaxInput;
+      if (!isPreset) {
+        logAudit('Custom Tax Set', `Manager ${currentUser.name} set tax "${rawTaxInput}" for ${name}`);
+      }
+    }
+    const rate = parseFloat(document.getElementById('inRate').value);
+    if (!name || isNaN(price) || isNaN(qty) || !expiry) return toast('Fill in Name, Price, Quantity, and Expiry Date.');
+
+    let prod = data.products.find(p => (barcode && p.barcode === barcode) || p.name.toLowerCase() === name.toLowerCase());
+    if (!prod) {
+      prod = { id: 'p' + Date.now(), barcode: barcode || 'N/A', name, price, taxClass, soldHistory: isNaN(rate) ? 2 : rate * 7, daysTracked: 7 };
+      data.products.push(prod);
+    } else {
+      prod.price = price;
+      prod.taxClass = taxClass;
+    }
+    data.batches.push({ id: 'b' + Date.now(), productId: prod.id, expiry, qty });
+    syncPlasticRestockToBridge(taxClass, qty);
+    ['inBarcode','inName','inPrice','inQty','inExpiry','inRate'].forEach(id => document.getElementById(id).value = '');
+    saveLocal();
+    render();
+    toast('Batch saved!');
+  }
+
+  function pullBatch(bid) {
+    if (!currentUser) return openLoginModal();
+    const shop = getShop();
+    const batch = shop.data.batches.find(b => b.id === bid);
+    if (batch && batch.qty > 0) {
+      const prod = shop.data.products.find(p => p.id === batch.productId);
+      shop.data.waste.unshift({
+        id: 'w' + Date.now(),
+        productName: prod ? prod.name : 'Unknown',
+        expiry: batch.expiry,
+        qty: batch.qty,
+        reason: (daysLeft(batch.expiry) <= 0 ? 'Expired / Pulled' : 'Manual Pull') + ` (${currentUser.name})`
+      });
+    }
+    shop.data.batches = shop.data.batches.filter(b => b.id !== bid);
+    saveLocal();
+    render();
+    toast('Batch pulled & logged to waste.');
+  }
+
+  function getActiveStocktake(shop) {
+    shop.data.stocktakes = shop.data.stocktakes || [];
+    return shop.data.stocktakes.find(s => s.status === 'in_progress') || null;
+  }
+
+  function startStocktake() {
+    if (!currentUser) return openLoginModal();
+    const shop = getShop();
+    if (getActiveStocktake(shop)) return toast('Finish or finalize the active stocktake first.');
+    const active = (shop.data.batches || []).filter(b => b.qty > 0).sort((a, b) => a.expiry.localeCompare(b.expiry));
+    const session = {
+      id: 'ST-' + String(Date.now()).slice(-6),
+      startedAt: new Date().toLocaleString(),
+      completedAt: null,
+      countedBy: currentUser.name,
+      approvedBy: null,
+      status: 'in_progress',
+      lines: active.map(b => {
+        const p = (shop.data.products || []).find(x => x.id === b.productId) || { name: '?' };
+        return { batchId: b.id, productId: b.productId, productName: p.name, expiry: b.expiry, systemQty: Number(b.qty) || 0, countedQty: Number(b.qty) || 0 };
+      })
+    };
+    shop.data.stocktakes.unshift(session);
+    saveLocal();
+    renderStocktake();
+    toast('Stocktake ' + session.id + ' started.');
+  }
+
+  function openEditBatchModal(batchId, fromStocktake = false) {
+    if (!currentUser) return openLoginModal();
+    const shop = getShop();
+    const batch = (shop.data.batches || []).find(b => b.id === batchId);
+    if (!batch) return toast('Batch not found.');
+    const prod = (shop.data.products || []).find(p => p.id === batch.productId) || { id: '', name: '', price: 0, taxClass: 'standard_15' };
+
+    document.getElementById('editBatchId').value = batch.id;
+    document.getElementById('editProductId').value = prod.id;
+    document.getElementById('editProdName').value = prod.name || '';
+    document.getElementById('editProdPrice').value = Number(prod.price || 0).toFixed(2);
+    document.getElementById('editProdTax').value = prod.taxClass || 'standard_15';
+    document.getElementById('editBatchExpiry').value = batch.expiry || '';
+    document.getElementById('editBatchQty').value = Number(batch.qty || 0);
+    document.getElementById('editReason').value = fromStocktake ? 'Stocktake discrepancy' : '';
+
+    const admin = isAdmin();
+    document.getElementById('editProdName').disabled = !admin;
+    document.getElementById('editProdPrice').disabled = !admin;
+    document.getElementById('editProdTax').disabled = !admin;
+
+    document.getElementById('editBatchModal').classList.add('open');
+  }
+
+  function closeEditBatchModal() {
+    document.getElementById('editBatchModal').classList.remove('open');
+  }
+
+  function saveBatchEdit() {
+    if (!currentUser) return openLoginModal();
+    const shop = getShop();
+    const batchId = document.getElementById('editBatchId').value;
+    const prodId = document.getElementById('editProductId').value;
+    const batch = (shop.data.batches || []).find(b => b.id === batchId);
+    if (!batch) return;
+    const prod = (shop.data.products || []).find(p => p.id === prodId);
+
+    const newExpiry = document.getElementById('editBatchExpiry').value;
+    const newQty = Math.max(0, parseInt(document.getElementById('editBatchQty').value, 10) || 0);
+    const reason = document.getElementById('editReason').value.trim() || 'Manual edit';
+
+    if (!newExpiry) return toast('Expiry date is required.');
+
+    if (isAdmin() && prod) {
+      const newName = document.getElementById('editProdName').value.trim();
+      const newPrice = parseFloat(document.getElementById('editProdPrice').value);
+      const newTax = document.getElementById('editProdTax').value;
+      if (newName) prod.name = newName;
+      if (!isNaN(newPrice)) prod.price = newPrice;
+      if (newTax) {
+        const prevTax = prod.taxClass || 'standard_15';
+        prod.taxClass = newTax;
+        if (newTax !== prevTax && !TAX_META[newTax]) {
+          logAudit('Custom Tax Set', `Manager ${currentUser.name} changed tax for ${prod.name} to "${newTax}"`);
+        }
+      }
+    }
+
+    const oldQty = batch.qty;
+    batch.expiry = newExpiry;
+    batch.qty = newQty;
+
+    const st = getActiveStocktake(shop);
+    if (st) {
+      const line = st.lines.find(l => l.batchId === batch.id);
+      if (line) {
+        line.productName = prod ? prod.name : line.productName;
+        line.expiry = newExpiry;
+        line.countedQty = newQty;
+        line.note = reason;
+      }
+    }
+
+    if (oldQty > newQty && reason.toLowerCase().includes('waste')) {
+      shop.data.waste.unshift({
+        id: 'w_ed_' + Date.now(),
+        productName: prod ? prod.name : 'Unknown',
+        expiry: newExpiry,
+        qty: oldQty - newQty,
+        reason: `${reason} (${currentUser.name})`
+      });
+    }
+
+    saveLocal();
+    closeEditBatchModal();
+    render();
+    logAudit('Batch Edited', `${prod ? prod.name : 'Item'} -> Qty ${newQty}, Exp ${newExpiry} (${reason})`); saveLocal(); renderAuditLog(); toast('Batch updated.');
+  }
+
+  function updateStocktakeExpiry(batchId, val) {
+    if (!val) return;
+    const shop = getShop();
+    const st = getActiveStocktake(shop);
+    if (!st) return;
+    const line = st.lines.find(l => l.batchId === batchId);
+    if (!line) return;
+    line.expiry = val;
+    const batch = (shop.data.batches || []).find(b => b.id === batchId);
+    if (batch) batch.expiry = val;
+    saveLocal();
+    render();
+  }
+
+  function openAddFoundBatchModal() {
+    if (!currentUser) return openLoginModal();
+    const name = prompt('Found product name:');
+    if (!name || !name.trim()) return;
+    const expiry = prompt('Expiry date (YYYY-MM-DD):', daysFromToday(14));
+    if (!expiry) return;
+    const qty = Math.max(1, parseInt(prompt('Found quantity:', '1'), 10) || 1);
+    const price = Math.max(0, parseFloat(prompt('Selling price (M):', '0') || '0') || 0);
+
+    const shop = getShop();
+    let prod = (shop.data.products || []).find(p => p.name.toLowerCase() === name.trim().toLowerCase());
+    if (!prod) {
+      prod = { id: 'p' + Date.now(), barcode: 'FOUND', name: name.trim(), price, taxClass: 'standard_15', soldHistory: 1, daysTracked: 7 };
+      shop.data.products.push(prod);
+    }
+    const newBatch = { id: 'b' + Date.now(), productId: prod.id, expiry, qty };
+    shop.data.batches.push(newBatch);
+
+    const st = getActiveStocktake(shop);
+    if (st) {
+      st.lines.push({
+        batchId: newBatch.id,
+        productId: prod.id,
+        productName: prod.name,
+        expiry: newBatch.expiry,
+        systemQty: 0,
+        countedQty: qty,
+        note: 'Found during stocktake'
+      });
+    }
+    saveLocal();
+    render();
+    logAudit('Found Batch', `${prod.name} -> Qty ${qty}, Exp ${expiry}`); saveLocal(); renderAuditLog(); toast('Found batch added.');
+  }
+
+  function updateStocktakeCount(batchId, val) {
+    const shop = getShop();
+    const st = getActiveStocktake(shop);
+    if (!st) return;
+    const line = st.lines.find(l => l.batchId === batchId);
+    if (!line) return;
+    line.countedQty = Math.max(0, parseInt(val, 10) || 0);
+    saveLocal();
+    renderStocktake();
+  }
+
+  function finalizeStocktake(logShortagesAsWaste) {
+    if (!isAdmin()) return toast('Manager login required to apply stocktake variances.');
+    const shop = getShop();
+    const st = getActiveStocktake(shop);
+    if (!st) return toast('No active stocktake to finalize.');
+    st.lines.forEach(line => {
+      const variance = line.countedQty - line.systemQty;
+      const batch = (shop.data.batches || []).find(b => b.id === line.batchId);
+      if (batch) {
+        batch.qty = line.countedQty;
+        if (line.expiry) batch.expiry = line.expiry;
+      }
+      if (variance < 0 && logShortagesAsWaste) {
+        shop.data.waste.unshift({
+          id: 'w_st_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          productName: line.productName,
+          expiry: line.expiry,
+          qty: Math.abs(variance),
+          reason: `Stocktake Shortage (${st.id})`
+        });
+      }
+    });
+    st.status = 'finalized';
+    st.completedAt = new Date().toLocaleString();
+    st.approvedBy = currentUser.name;
+    saveLocal();
+    render();
+    logAudit('Stocktake Finalized', `${st.id} (${st.lines.length} batches, wasteLogged=${logShortagesAsWaste})`); saveLocal(); renderAuditLog(); toast(`Stocktake ${st.id} finalized.`);
+  }
+
+  function renderStocktake() {
+    const shop = getShop();
+    const st = getActiveStocktake(shop);
+    const metaEl = document.getElementById('stocktakeMeta');
+    const tbody = document.getElementById('stocktakeTable');
+    const actionsEl = document.getElementById('stocktakeManagerActions');
+    if (!metaEl || !tbody) return;
+
+    if (!st) {
+      metaEl.textContent = 'No active stocktake.';
+      tbody.innerHTML = '';
+      if (actionsEl) actionsEl.style.display = 'none';
+    } else {
+      metaEl.textContent = `Active: ${st.id} | Started: ${st.startedAt} | Counter: ${st.countedBy}`;
+      tbody.innerHTML = st.lines.map(l => {
+        const diff = l.countedQty - l.systemQty;
+        const diffLabel = diff === 0 ? '0' : (diff > 0 ? `+${diff}` : `${diff}`);
+        return `<tr>
+          <td>${l.productName}</td>
+          <td><input type="date" value="${l.expiry}" style="width:140px;" onchange="updateStocktakeExpiry('${l.batchId}', this.value)" /></td>
+          <td>${l.systemQty}</td>
+          <td><input type="number" min="0" value="${l.countedQty}" style="width:80px;" onchange="updateStocktakeCount('${l.batchId}', this.value)" /></td>
+          <td>${diffLabel}</td>
+          <td><button class="btn btn-sm btn-outline" onclick="openEditBatchModal('${l.batchId}', true)">Edit</button></td>
+        </tr>`;
+      }).join('');
+      if (actionsEl) actionsEl.style.display = isAdmin() ? 'flex' : 'none';
+    }
+
+    const history = (shop.data.stocktakes || []).filter(s => s.status === 'finalized');
+    document.getElementById('stocktakeHistoryTable').innerHTML = history.length
+      ? history.slice(0, 10).map(s => `<tr><td>${s.id}</td><td>${s.startedAt}</td><td>${s.completedAt || '-'}</td><td>${s.countedBy}</td><td>${s.approvedBy || '-'}</td><td>${(s.lines || []).length}</td></tr>`).join('')
+      : '<tr><td colspan="6" style="color:var(--muted);">No finalized stocktakes yet.</td></tr>';
+  }
+
+  function exportStocktakeCSV() {
+    const shop = getShop();
+    const st = (shop.data.stocktakes || [])[0];
+    if (!st) return toast('No stocktake to export.');
+    const rows = [['stocktake_id', 'status', 'counted_by', 'approved_by', 'product', 'expiry', 'system_qty', 'counted_qty', 'variance']];
+    st.lines.forEach(l => rows.push([st.id, st.status, st.countedBy, st.approvedBy || '', `"${l.productName.replace(/"/g, '""')}"`, l.expiry, l.systemQty, l.countedQty, l.countedQty - l.systemQty]));
+    const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${st.id}-${shop.id}.csv`;
+    a.click();
+  }
+
+  function resetCurrentShop() {
+    if (!isAdmin()) return toast('Manager login required.');
+    const shop = getShop();
+    shop.data = sampleShopData();
+    cart = {};
+    saveLocal();
+    restoreSession();
+    render();
+    toast('Demo data restored.');
+  }
+
+  function sendWhatsAppDigest() {
+    const shop = getShop();
+    const data = shop.data;
+    const sorted = [...(data.batches || [])].filter(b => b.qty > 0).sort((a, b) => a.expiry.localeCompare(b.expiry));
+    const lines = [`*ExpiryPOS Daily Alert — ${shop.name}*`];
+    sorted.forEach(b => {
+      const p = (data.products || []).find(x => x.id === b.productId);
+      if (!p) return;
+      const dl = daysLeft(b.expiry);
+      const proj = Math.round(dailyRate(p) * Math.max(0, dl));
+      if (dl <= 0) lines.push(`🔴 EXPIRED: ${p.name} (${b.qty} units) — Pull now`);
+      else if (b.qty > proj) lines.push(`🟡 ${p.name} (${b.qty} left, ${dl}d) — Discount ${dl <= 2 ? '40–50%' : '25–30%'}`);
+    });
+    if (lines.length === 1) lines.push('✅ All stock on track — no urgent alerts.');
+    window.open('https://wa.me/?text=' + encodeURIComponent(lines.join('\n')), '_blank');
+  }
+
+  function exportBatchesCSV() {
+    const shop = getShop();
+    const rows = [['product_name', 'barcode', 'price', 'tax_class', 'expiry', 'qty']];
+    (shop.data.batches || []).filter(b => b.qty > 0).forEach(b => {
+      const p = shop.data.products.find(x => x.id === b.productId);
+      if (p) rows.push([`"${p.name.replace(/"/g, '""')}"`, p.barcode, p.price, p.taxClass || 'standard_15', b.expiry, b.qty]);
+    });
+    const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `expirypos-${shop.id}-batches.csv`;
+    a.click();
+    toast('CSV exported.');
+  }
+
+  function exportBatchesJSON() {
+    const shop = getShop();
+    const payload = {
+      sourceShop: shop.name,
+      exportedAt: new Date().toISOString(),
+      batches: (shop.data.batches || []).filter(b => b.qty > 0).map(b => {
+        const p = shop.data.products.find(x => x.id === b.productId);
+        return p ? { barcode: p.barcode, name: p.name, price: p.price, taxClass: p.taxClass || 'standard_15', expiry: b.expiry, qty: b.qty } : null;
+      }).filter(Boolean)
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `expirypos-dispatch-${shop.id}.json`;
+    a.click();
+    toast('Dispatch JSON exported.');
+  }
+
+  function logAudit(action, details) {
+    const shop = getShop();
+    shop.data.auditLog = shop.data.auditLog || [];
+    shop.data.auditLog.unshift({
+      id: 'a_' + Date.now() + '_' + Math.floor(Math.random() * 100),
+      timestamp: new Date().toLocaleString(),
+      user: (currentUser && currentUser.name) || 'System',
+      action,
+      details
+    });
+    if (shop.data.auditLog.length > 200) shop.data.auditLog = shop.data.auditLog.slice(0, 200);
+  }
+
+  function renderAuditLog() {
+    const tbody = document.getElementById('auditTable');
+    if (!tbody) return;
+    const logs = getShop().data.auditLog || [];
+    tbody.innerHTML = logs.length
+      ? logs.slice(0, 30).map(l => `<tr><td>${l.timestamp}</td><td>${l.user}</td><td>${l.action}</td><td>${l.details}</td></tr>`).join('')
+      : '<tr><td colspan="4" style="color:var(--muted);">No audit events recorded yet.</td></tr>';
+  }
+
+  function computeZReportData() {
+    const shop = getShop();
+    const data = shop.data;
+    const sales = data.sales || [];
+    const active = sales.filter(s => !s.voided);
+    const voided = sales.filter(s => s.voided);
+    const byTender = { cash: 0, mpesa: 0, ecocash: 0, card: 0, split: 0 };
+    const byCashier = {};
+    let gross = 0;
+
+    active.forEach(s => {
+      const amt = Number(s.totals.grossTotal || 0);
+      gross += amt;
+      const m = (s.tender && s.tender.method) || 'cash';
+      byTender[m] = (byTender[m] || 0) + amt;
+      const cName = s.cashierName || 'Staff';
+      byCashier[cName] = (byCashier[cName] || 0) + amt;
+    });
+
+    const shiftCash = data.shiftCash || { openingFloat: 0, setBy: null, setAt: null, topUp: 0, safeDrop: 0, cashUsed: 0, countedCash: null, note: '' };
+    const openingFloat = Number(shiftCash.openingFloat || 0);
+    const topUp = Number(shiftCash.topUp || 0);
+    const safeDrop = Number(shiftCash.safeDrop || 0);
+    const cashUsed = Number(shiftCash.cashUsed || 0);
+    const countedCash = shiftCash.countedCash === null || shiftCash.countedCash === undefined ? null : Number(shiftCash.countedCash);
+    const expectedCash = Math.max(0, openingFloat + topUp + byTender.cash - cashUsed - safeDrop);
+    const variance = countedCash === null ? null : (countedCash - expectedCash);
+    const wasteQty = (data.waste || []).reduce((sum, w) => sum + (Number(w.qty) || 0), 0);
+
+    return {
+      shopName: shop.name,
+      timestamp: new Date().toLocaleString(),
+      saleCount: active.length,
+      voidCount: voided.length,
+      gross,
+      byTender,
+      byCashier,
+      openingFloat,
+      floatSetBy: shiftCash.setBy || 'Not logged',
+      floatSetAt: shiftCash.setAt || '',
+      topUp,
+      safeDrop,
+      cashUsed,
+      expectedCash,
+      countedCash,
+      variance,
+      cashNote: shiftCash.note || '',
+      approvedBy: shiftCash.approvedBy || null,
+      wasteQty
+    };
+  }
+
+  function buildZReportHtml(z) {
+    const cashierRows = Object.keys(z.byCashier).map(c =>
+      `<div class="rrow"><span>${c}</span><span>M${z.byCashier[c].toFixed(2)}</span></div>`
+    ).join('') || '<div class="rrow"><span>None</span><span>M0.00</span></div>';
+
+    return `
+      <div class="center"><strong>${z.shopName}</strong></div>
+      <div class="center">SHIFT CLOSEOUT / Z-REPORT</div>
+      <div class="center">${z.timestamp}</div>
+      <div class="hr"></div>
+      <div class="rrow"><span>Active Sales (${z.saleCount})</span><strong>M${z.gross.toFixed(2)}</strong></div>
+      <div class="rrow"><span>Voided Sales</span><span>${z.voidCount}</span></div>
+      <div class="rrow"><span>Waste Units Logged</span><span>${z.wasteQty}</span></div>
+      <div class="hr"></div>
+      <div class="rrow"><span>Cash Sales</span><span>M${z.byTender.cash.toFixed(2)}</span></div>
+      <div class="rrow"><span>M-Pesa</span><span>M${z.byTender.mpesa.toFixed(2)}</span></div>
+      <div class="rrow"><span>EcoCash</span><span>M${z.byTender.ecocash.toFixed(2)}</span></div>
+      <div class="rrow"><span>Card / Split</span><span>M${(z.byTender.card + z.byTender.split).toFixed(2)}</span></div>
+      <div class="hr"></div>
+      <div class="rrow"><span>Opening Float (${z.floatSetBy})</span><span>M${z.openingFloat.toFixed(2)}</span></div>
+      ${z.topUp > 0 ? `<div class="rrow"><span>Float Top-Up</span><span>+M${z.topUp.toFixed(2)}</span></div>` : ''}
+      <div class="rrow"><span>Cash Used / Paid Out</span><span>-M${z.cashUsed.toFixed(2)}</span></div>
+      ${z.safeDrop > 0 ? `<div class="rrow"><span>Safe Drop / Pickup</span><span>-M${z.safeDrop.toFixed(2)}</span></div>` : ''}
+      <div class="rrow"><span>Expected Cash in Drawer</span><strong>M${z.expectedCash.toFixed(2)}</strong></div>
+      ${z.countedCash !== null ? `<div class="rrow"><span>Counted Cash</span><span>M${z.countedCash.toFixed(2)}</span></div>` : ''}
+      ${z.variance !== null ? `<div class="rrow"><span>Cash Variance</span><strong>${z.variance >= 0 ? '+' : ''}M${z.variance.toFixed(2)}</strong></div>` : ''}
+      ${z.cashNote ? `<div class="rrow"><span>Cash-Up Note</span><span>${z.cashNote}</span></div>` : ''}
+      ${z.approvedBy ? `<div class="rrow"><span>Manager Sign-Off</span><strong>${z.approvedBy}</strong></div>` : ''}
+      <div class="hr"></div>
+      <div><strong>By Cashier:</strong></div>
+      ${cashierRows}
+    `;
+  }
+
+  function saveManagerOpeningFloat() {
+    if (!isAdmin()) return toast('Only a Manager can set or change the opening float.');
+    const inp = document.getElementById('zOpeningFloat');
+    const val = Math.max(0, parseFloat(inp ? inp.value : '0') || 0);
+    const shop = getShop();
+    shop.data.shiftCash = shop.data.shiftCash || { openingFloat: 0, setBy: null, setAt: null, cashUsed: 0, countedCash: null, note: '' };
+    shop.data.shiftCash.openingFloat = val;
+    shop.data.shiftCash.setBy = currentUser.name;
+    shop.data.shiftCash.setAt = new Date().toLocaleString();
+    logAudit('Opening Float Set', `Manager ${currentUser.name} set float to M${val.toFixed(2)}`);
+    saveLocal();
+    renderZReport();
+    renderAuditLog();
+    toast('Opening float saved: M' + val.toFixed(2));
+  }
+
+  function saveManagerTopUp() {
+    if (!isAdmin()) return toast('Only a Manager can log a float top-up.');
+    const inp = document.getElementById('zFloatTopUp');
+    const val = Math.max(0, parseFloat(inp ? inp.value : '0') || 0);
+    if (val <= 0) return toast('Enter a positive top-up amount.');
+    const shop = getShop();
+    shop.data.shiftCash = shop.data.shiftCash || { openingFloat: 0, setBy: null, setAt: null, topUp: 0, safeDrop: 0, cashUsed: 0, countedCash: null, note: '' };
+    shop.data.shiftCash.topUp = Number(shop.data.shiftCash.topUp || 0) + val;
+    shop.data.shiftCash.topUpBy = currentUser.name;
+    inp.value = '0.00';
+    logAudit('Float Top-Up', `Manager ${currentUser.name} added M${val.toFixed(2)} (Total Top-Up: M${shop.data.shiftCash.topUp.toFixed(2)})`);
+    saveLocal();
+    renderZReport();
+    renderAuditLog();
+    toast('Float top-up logged: +M' + val.toFixed(2));
+  }
+
+  function saveManagerSafeDrop() {
+    if (!isAdmin()) return toast('Only a Manager can log a safe drop.');
+    const inp = document.getElementById('zSafeDrop');
+    const val = Math.max(0, parseFloat(inp ? inp.value : '0') || 0);
+    if (val <= 0) return toast('Enter a positive safe drop amount.');
+    const shop = getShop();
+    shop.data.shiftCash = shop.data.shiftCash || { openingFloat: 0, setBy: null, setAt: null, topUp: 0, safeDrop: 0, cashUsed: 0, countedCash: null, note: '' };
+    shop.data.shiftCash.safeDrop = Number(shop.data.shiftCash.safeDrop || 0) + val;
+    shop.data.shiftCash.safeDropBy = currentUser.name;
+    inp.value = '0.00';
+    logAudit('Safe Drop', `Manager ${currentUser.name} removed M${val.toFixed(2)} (Total Drop: M${shop.data.shiftCash.safeDrop.toFixed(2)})`);
+    saveLocal();
+    renderZReport();
+    renderAuditLog();
+    toast('Safe drop logged: -M' + val.toFixed(2));
+  }
+
+  function saveCashUpInputs() {
+    if (!currentUser) return openLoginModal();
+    const shop = getShop();
+    shop.data.shiftCash = shop.data.shiftCash || { openingFloat: 0, setBy: null, setAt: null, cashUsed: 0, countedCash: null, note: '' };
+    const usedVal = Math.max(0, parseFloat((document.getElementById('zCashUsed') || {}).value) || 0);
+    const countedRaw = (document.getElementById('zCountedCash') || {}).value;
+    const countedVal = countedRaw === '' ? null : Math.max(0, parseFloat(countedRaw) || 0);
+    const noteVal = ((document.getElementById('zCashNote') || {}).value || '').trim();
+    shop.data.shiftCash.cashUsed = usedVal;
+    shop.data.shiftCash.countedCash = countedVal;
+    shop.data.shiftCash.note = noteVal;
+    saveLocal();
+    renderZReport();
+  }
+
+  function renderZReport() {
+    const shop = getShop();
+    const sc = shop.data.shiftCash || { openingFloat: 0, setBy: null, setAt: null, cashUsed: 0, countedCash: null, note: '' };
+    const admin = isAdmin();
+    const floatInp = document.getElementById('zOpeningFloat');
+    const saveBtn = document.getElementById('saveFloatBtn');
+    const metaEl = document.getElementById('floatSetMeta');
+    const usedInp = document.getElementById('zCashUsed');
+    const countInp = document.getElementById('zCountedCash');
+    const noteInp = document.getElementById('zCashNote');
+
+    if (floatInp && document.activeElement !== floatInp) floatInp.value = Number(sc.openingFloat || 0).toFixed(2);
+    if (floatInp) floatInp.disabled = !admin;
+    if (saveBtn) saveBtn.style.display = admin ? 'inline-block' : 'none';
+    if (metaEl) {
+      metaEl.textContent = sc.setBy
+        ? `Locked by ${sc.setBy}${sc.setAt ? ' (' + sc.setAt + ')' : ''}`
+        : 'Manager has not logged opening float yet.';
+    }
+    const topUpInp = document.getElementById('zFloatTopUp');
+    const topUpBtn = document.getElementById('saveTopUpBtn');
+    const topUpMeta = document.getElementById('topUpMeta');
+    const dropInp = document.getElementById('zSafeDrop');
+    const dropBtn = document.getElementById('saveSafeDropBtn');
+    const dropMeta = document.getElementById('safeDropMeta');
+    if (topUpInp) topUpInp.disabled = !admin;
+    if (topUpBtn) topUpBtn.style.display = admin ? 'inline-block' : 'none';
+    if (topUpMeta) topUpMeta.textContent = Number(sc.topUp || 0) > 0 ? `Total Top-Up: +M${Number(sc.topUp).toFixed(2)}` : 'No top-ups this shift.';
+    if (dropInp) dropInp.disabled = !admin;
+    if (dropBtn) dropBtn.style.display = admin ? 'inline-block' : 'none';
+    if (dropMeta) dropMeta.textContent = Number(sc.safeDrop || 0) > 0 ? `Total Dropped: -M${Number(sc.safeDrop).toFixed(2)}` : 'No safe drops this shift.';
+    if (usedInp && document.activeElement !== usedInp) usedInp.value = Number(sc.cashUsed || 0) ? Number(sc.cashUsed).toFixed(2) : '';
+    if (countInp && document.activeElement !== countInp) countInp.value = (sc.countedCash === null || sc.countedCash === undefined) ? '' : Number(sc.countedCash).toFixed(2);
+    if (noteInp && document.activeElement !== noteInp) noteInp.value = sc.note || '';
+
+    const el = document.getElementById('zReportBox');
+    if (!el) return;
+    el.innerHTML = buildZReportHtml(computeZReportData());
+  }
+
+  function printZReport() {
+    const htmlStr = buildZReportHtml(computeZReportData());
+    document.getElementById('printReceiptArea').innerHTML = htmlStr;
+    window.print();
+  }
+
+  function shareZReportWhatsApp() {
+    const z = computeZReportData();
+    const lines = [
+      `*${z.shopName} — Shift Z-Report*`,
+      z.timestamp,
+      '----------------',
+      `Sales (${z.saleCount}): M${z.gross.toFixed(2)} | Voids: ${z.voidCount}`,
+      `Cash: M${z.byTender.cash.toFixed(2)} | M-Pesa: M${z.byTender.mpesa.toFixed(2)} | EcoCash: M${z.byTender.ecocash.toFixed(2)}`,
+      `Expected Cash: M${z.expectedCash.toFixed(2)}`
+    ];
+    if (z.countedCash !== null) {
+      lines.push(`Counted Cash: M${z.countedCash.toFixed(2)} (Var: ${z.variance >= 0 ? '+' : ''}M${z.variance.toFixed(2)})`);
+    }
+    lines.push(`Waste Units Logged: ${z.wasteQty}`);
+    window.open('https://wa.me/?text=' + encodeURIComponent(lines.join('\n')), '_blank');
+  }
+
+  function emailLastReceipt() {
+    if (!lastReceipt) return;
+    const r = lastReceipt;
+    const to = (getShop().data.settings && getShop().data.settings.reportEmail) || '';
+    const subject = `Receipt #${r.id} — ${r.shopName}`;
+    const lines = [
+      `${r.shopName}`,
+      r.tin ? `TIN/VAT: ${r.tin}` : '',
+      `Receipt #${r.id} (${r.timestamp})`,
+      `Cashier: ${r.cashierName || 'Staff'}`,
+      '----------------'
+    ].filter(Boolean);
+    r.totals.lines.forEach(l => {
+      lines.push(`${l.name} x${l.qty} — M${l.lineGross.toFixed(2)}${r.vatRegistered ? ' [' + l.taxShort + ']' : ''}`);
+    });
+    lines.push('----------------');
+    if (r.vatRegistered) {
+      lines.push(`Excl. VAT: M${r.totals.subtotalExcl.toFixed(2)}`);
+      lines.push(`Total VAT: M${r.totals.totalVat.toFixed(2)}`);
+    }
+    lines.push(`TOTAL: M${r.totals.grossTotal.toFixed(2)}`);
+    lines.push(`Tender: ${r.tender.label}${r.tender.ref ? ' (Ref: ' + r.tender.ref + ')' : ''}`);
+    if (r.tender.method === 'cash' || r.tender.method === 'split') lines.push(`Change: M${r.tender.changeDue.toFixed(2)}`);
+    window.location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
+  }
+
+  function emailZReport() {
+    const z = computeZReportData();
+    const to = (getShop().data.settings && getShop().data.settings.reportEmail) || '';
+    const subject = `Z-Report — ${z.shopName} (${z.timestamp})`;
+    const lines = [
+      `${z.shopName} — Shift Z-Report`,
+      z.timestamp,
+      '----------------',
+      `Sales (${z.saleCount}): M${z.gross.toFixed(2)} | Voids: ${z.voidCount}`,
+      `Cash: M${z.byTender.cash.toFixed(2)} | M-Pesa: M${z.byTender.mpesa.toFixed(2)} | EcoCash: M${z.byTender.ecocash.toFixed(2)}`,
+      `Opening Float: M${z.openingFloat.toFixed(2)}`,
+      `Expected Cash: M${z.expectedCash.toFixed(2)}`
+    ];
+    if (z.countedCash !== null) {
+      lines.push(`Counted Cash: M${z.countedCash.toFixed(2)} (Variance: ${z.variance >= 0 ? '+' : ''}M${z.variance.toFixed(2)})`);
+    }
+    lines.push(`Waste Units Logged: ${z.wasteQty}`);
+    window.location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
+  }
+
+  function renderZHistory() {
+    const tbody = document.getElementById('zHistoryTable');
+    if (!tbody) return;
+    const list = getShop().data.zReports || [];
+    tbody.innerHTML = list.length
+      ? list.slice(0, 10).map(z => `<tr><td>${z.timestamp}</td><td>M${Number(z.gross || 0).toFixed(2)}</td><td>M${Number((z.byTender && z.byTender.cash) || 0).toFixed(2)}</td><td>M${Number(z.expectedCash || 0).toFixed(2)}</td><td>${z.variance === null || z.variance === undefined ? '-' : (z.variance >= 0 ? '+' : '') + 'M' + Number(z.variance).toFixed(2)}</td></tr>`).join('')
+      : '<tr><td colspan="5" style="color:var(--muted);">No archived Z-Reports yet.</td></tr>';
+  }
+
+  function closeAndArchiveShift() {
+    if (!isAdmin()) return toast('Manager login required to close shift.');
+    const shop = getShop();
+    const z = computeZReportData();
+    if (z.variance !== null && Math.abs(z.variance) > 0.005 && !z.cashNote.trim()) {
+      return toast('Cash variance detected — enter a Cash-Up Note before closing shift.');
+    }
+    z.approvedBy = currentUser.name;
+    shop.data.zReports = shop.data.zReports || [];
+    shop.data.zReports.unshift(z);
+    logAudit('Shift Closed', `Signed off by ${currentUser.name} | Sales: M${z.gross.toFixed(2)} (${z.saleCount}), Float: M${z.openingFloat.toFixed(2)}, Top-Up: M${z.topUp.toFixed(2)}, Drop: M${z.safeDrop.toFixed(2)}, Used: M${z.cashUsed.toFixed(2)}, Expected: M${z.expectedCash.toFixed(2)}`);
+    shop.data.shiftCash = { openingFloat: 0, setBy: null, setAt: null, topUp: 0, safeDrop: 0, cashUsed: 0, countedCash: null, note: '' };
+    saveLocal();
+    render();
+    if (document.getElementById('autoBackupOnCloseToggle') && document.getElementById('autoBackupOnCloseToggle').checked) {
+      exportFullBackupJSON();
+    }
+    if (shop.data.settings && shop.data.settings.autoReport) { emailZReport(); }
+    toast('Shift closed, signed off & archived.');
+  }
+
+  async function importFullBackupJSON(e) {
+    if (!isAdmin()) return toast('Manager login required.');
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || !parsed.data) return toast('Invalid full shop backup file.');
+      const shop = getShop();
+      shop.name = parsed.name || shop.name;
+      shop.data = parsed.data;
+      logAudit('Backup Restored', `Restored full backup from ${file.name}`);
+      saveLocal();
+      restoreSession();
+      render();
+      toast('Full shop backup restored!');
+    } catch (_) {
+      toast('Invalid JSON backup file.');
+    }
+    e.target.value = '';
+  }
+
+  function exportFullBackupJSON() {
+    if (!isAdmin()) return toast('Manager login required.');
+    const shop = getShop();
+    const blob = new Blob([JSON.stringify(shop, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `expirypos-backup-${shop.id}.json`;
+    a.click();
+    toast('Full shop backup exported.');
+  }
+
+  async function importBatchesJSON(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const items = Array.isArray(parsed.batches) ? parsed.batches : [];
+      if (!items.length) return toast('No batches found in file.');
+      const shop = getShop();
+      items.forEach(item => {
+        let prod = shop.data.products.find(p => (item.barcode && p.barcode === item.barcode) || p.name.toLowerCase() === String(item.name || '').toLowerCase());
+        if (!prod) {
+          prod = { id: 'p' + Date.now() + Math.floor(Math.random() * 1000), barcode: item.barcode || 'N/A', name: item.name || 'Imported Item', price: Number(item.price) || 0, taxClass: item.taxClass || 'standard_15', soldHistory: 2, daysTracked: 7 };
+          shop.data.products.push(prod);
+        }
+        const qty = Number(item.qty) || 0;
+        shop.data.batches.push({ id: 'b' + Date.now() + Math.floor(Math.random() * 1000), productId: prod.id, expiry: item.expiry, qty });
+        syncPlasticRestockToBridge(prod.taxClass, qty);
+      });
+      saveLocal();
+      render();
+      toast(`Imported ${items.length} batches!`);
+    } catch (_) {
+      toast('Invalid JSON file.');
+    }
+    e.target.value = '';
+  }
+
+  function renderCart() {
+    const data = getShop().data;
+    const vatRegistered = !!(data.settings && data.settings.vatRegistered);
+    const el = document.getElementById('cartItems');
+    const taxBox = document.getElementById('cartTaxSummary');
+    const pids = Object.keys(cart);
+    if (!pids.length) {
+      el.innerHTML = '<p style="color:var(--muted);font-size:0.9rem;">Cart is empty.</p>';
+      taxBox.style.display = 'none';
+      document.getElementById('cartTotal').textContent = 'M0.00';
+      updateTenderUI();
+      return;
+    }
+    const totals = computeCartTotals(cart, data, vatRegistered);
+    el.innerHTML = pids.map(pid => {
+      const p = data.products.find(x => x.id === pid);
+      if (!p) return '';
+      return `<div class="cart-item"><span>${p.name} × ${cart[pid]}${vatRegistered ? ` <small style="color:var(--muted)">[${getTaxMeta(p.taxClass).short}]</small>` : ''}</span><span>M${(p.price * cart[pid]).toFixed(2)} <button class="btn btn-sm btn-danger" onclick="removeFromCart('${pid}')">-</button></span></div>`;
+    }).join('');
+    if (vatRegistered) {
+      taxBox.style.display = 'block';
+      document.getElementById('cartSubtotal').textContent = 'M' + totals.subtotalExcl.toFixed(2);
+      const breakdown = Object.keys(totals.byRate).map(k => `${k}: M${totals.byRate[k].toFixed(2)}`).join(', ');
+      document.getElementById('cartVat').textContent = breakdown || 'M0.00';
+    } else taxBox.style.display = 'none';
+    document.getElementById('cartTotal').textContent = 'M' + totals.grossTotal.toFixed(2);
+    updateTenderUI();
+  }
+
+  function renderShiftSummary(sales) {
+    const active = sales.filter(s => !s.voided);
+    const byTender = { cash: 0, mpesa: 0, ecocash: 0, card: 0, split: 0, mobile: 0 };
+    let gross = 0;
+    active.forEach(s => {
+      const amt = Number(s.totals.grossTotal || 0);
+      gross += amt;
+      const m = (s.tender && s.tender.method) || 'cash';
+      byTender[m] = (byTender[m] || 0) + amt;
+    });
+    document.getElementById('shiftStats').innerHTML = `
+      <div class="shift-stat"><div class="k">Net Sales (${active.length})</div><div class="v">M${gross.toFixed(2)}</div></div>
+      <div class="shift-stat"><div class="k">Cash</div><div class="v">M${byTender.cash.toFixed(2)}</div></div>
+      <div class="shift-stat"><div class="k">M-Pesa</div><div class="v">M${byTender.mpesa.toFixed(2)}</div></div>
+      <div class="shift-stat"><div class="k">EcoCash</div><div class="v">M${byTender.ecocash.toFixed(2)}</div></div>
+      <div class="shift-stat"><div class="k">Card / Split</div><div class="v">M${(byTender.card + byTender.split + byTender.mobile).toFixed(2)}</div></div>
+    `;
+    document.getElementById('salesTable').innerHTML = sales.length
+      ? sales.slice(0, 15).map(s => `
+          <tr>
+            <td>#${s.id}</td>
+            <td>${s.timestamp}</td>
+            <td>${s.cashierName || 'Staff'}</td>
+            <td>${(s.tender && s.tender.label) || 'Cash'}${s.tender && s.tender.ref ? ' (' + s.tender.ref + ')' : ''}</td>
+            <td>M${Number(s.totals.grossTotal || 0).toFixed(2)}</td>
+            <td><span class="badge ${s.voided ? 'red' : 'green'}">${s.voided ? 'Voided' : 'Paid'}</span></td>
+            <td style="white-space:nowrap;">
+              <button class="btn btn-sm btn-outline" onclick="viewReceiptById('${s.id}')">Receipt</button>
+              ${!s.voided && isAdmin() ? `<button class="btn btn-sm btn-danger" onclick="voidSale('${s.id}')">Void</button>` : ''}
+            </td>
+          </tr>`).join('')
+      : '<tr><td colspan="7" style="color:var(--muted);">No sales recorded in this shift yet.</td></tr>';
+  }
+
+  function render() {
+    updateHeaderUserUI();
+    const shop = getShop();
+    document.getElementById('shopSelect').innerHTML = db.shops.map(s =>
+      `<option value="${s.id}" ${s.id === db.activeShopId ? 'selected' : ''}>${s.name}</option>`
+    ).join('');
+    const data = shop.data;
+    document.getElementById('vatRegisteredToggle').checked = !!data.settings.vatRegistered;
+    document.getElementById('shopTinInput').value = data.settings.tin || '';
+    document.getElementById('shopNoteInput').value = data.settings.note || '';
+    if (document.getElementById('shopEmailInput')) document.getElementById('shopEmailInput').value = data.settings.reportEmail || '';
+    if (document.getElementById('autoReportToggle')) document.getElementById('autoReportToggle').checked = !!data.settings.autoReport;
+
+    document.getElementById('posProducts').innerHTML = data.products.length
+      ? data.products.map(p => `<button class="prod-btn" onclick="addToCart('${p.id}')"><div class="name">${p.name}</div><div class="meta">Stock: ${totalStock(p.id)} | ${getTaxMeta(p.taxClass).short}</div><div class="price">M${Number(p.price || 0).toFixed(2)}</div></button>`).join('')
+      : '<p style="color:var(--muted);font-size:0.9rem;">No products yet — add stock in Tab 2.</p>';
+
+    renderCart();
+    renderShiftSummary(data.sales);
+    renderUsersTable();
+    renderZReport();
+    renderZHistory();
+    renderAuditLog();
+
+    const sorted = [...data.batches].filter(b => b.qty > 0).sort((a, b) => a.expiry.localeCompare(b.expiry));
+    document.getElementById('batchTable').innerHTML = sorted.map(b => {
+      const p = data.products.find(x => x.id === b.productId) || { name: '?', taxClass: 'standard_15' };
+      const dl = daysLeft(b.expiry);
+      const cls = dl <= 0 ? 'red' : dl <= 5 ? 'amber' : 'green';
+      const label = dl < 0 ? `${Math.abs(dl)}d ago` : dl === 0 ? 'Today' : `${dl}d`;
+      return `<tr><td>${p.name}</td><td>${getTaxMeta(p.taxClass).short}</td><td>${b.expiry}</td><td><span class="badge ${cls}">${label}</span></td><td>${b.qty}</td><td style="white-space:nowrap;"><button class="btn btn-sm btn-outline" onclick="openEditBatchModal('${b.id}', false)">Edit</button> <button class="btn btn-sm btn-danger" onclick="pullBatch('${b.id}')">Pull</button></td></tr>`;
+    }).join('');
+
+    renderStocktake();
+
+    document.getElementById('wasteTable').innerHTML = data.waste.length
+      ? data.waste.map(w => `<tr><td>${w.productName}</td><td>${w.expiry}</td><td>${w.qty}</td><td>${w.reason}</td></tr>`).join('')
+      : '<tr><td colspan="4" style="color:var(--muted);">No pulled or wasted batches logged yet.</td></tr>';
+
+    const inTaxEl = document.getElementById('inTax');
+    const inTaxNote = document.getElementById('inTaxLockNote');
+    if (inTaxEl) {
+      inTaxEl.disabled = !isAdmin();
+      if (!isAdmin() && !TAX_META[inTaxEl.value]) inTaxEl.value = 'standard_15';
+    }
+    if (inTaxNote) {
+      inTaxNote.textContent = isAdmin()
+        ? 'Type any tax label (e.g. "VAT 15%", "Tourism 5%", "Exempt") or pick a preset.'
+        : 'Presets only for cashiers; Manager required for custom tax categories.';
+    }
+
+    const alertsEl = document.getElementById('alertsList');
+    if (!sorted.length) {
+      alertsEl.innerHTML = '<p style="color:var(--muted);">No active stock in this shop.</p>';
+      return;
+    }
+    alertsEl.innerHTML = sorted.map(b => {
+      const p = data.products.find(x => x.id === b.productId) || { name: 'Unknown', soldHistory: 0, daysTracked: 7 };
+      const dl = daysLeft(b.expiry);
+      const proj = Math.round(dailyRate(p) * Math.max(0, dl));
+      if (dl <= 0) return `<div class="alert red"><strong>${p.name} (${b.qty} units) — EXPIRED</strong><br/>Pull off the shelf immediately and log as waste.</div>`;
+      if (b.qty > proj) return `<div class="alert amber"><strong>${p.name} (${b.qty} units, expires in ${dl} days)</strong><br/>At ~${dailyRate(p)}/day, you'll only sell ~${proj} before expiry. <strong>Recommendation: Put a ${dl <= 2 ? '40–50%' : '25–30%'} markdown sticker on this batch today.</strong></div>`;
+      return `<div class="alert green"><strong>${p.name} (${b.qty} units, expires in ${dl} days)</strong><br/>On track to sell out at ~${dailyRate(p)}/day. No discount needed.</div>`;
+    }).join('');
+  }
+
+  loadScannerPref();
+  loadPrintPref();
+  restoreSession();
+  render();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('SW failed:', err));
+    });
+  }
+</script>
+</body>
+</html>
